@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import socket
+import socketserver
 import tempfile
 import threading
 import traceback
@@ -223,12 +224,26 @@ def lan_addresses() -> list[str]:
     return [ip for ip in dict.fromkeys(found) if not ip.startswith(("127.", "0."))]
 
 
+class FastServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer без обратного DNS-запроса при запуске.
+
+    Стандартный HTTPServer.server_bind вызывает socket.getfqdn(адрес) — узнаёт «полное имя»
+    компьютера. На macOS (и в некоторых сетях Windows) этот запрос может висеть до 30 секунд,
+    и программа стартует с большой задержкой. Имя нам не нужно — берём адрес как есть."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
+
+
 def make_server(service: Service, port: int = 0, lan: bool = False, server: bool = False,
                 host: str = "0.0.0.0", admin_key: str = "", public_url: str = "") -> ThreadingHTTPServer:
     """port=0 — система выберет свободный порт; lan=True — доступ из локальной сети;
     server=True — работа на сервере: слушает host, права учителя — только по admin_key."""
     handler = type("BoundHandler", (Handler,), {"service": service})
-    httpd = ThreadingHTTPServer((host if server else "0.0.0.0" if lan else "127.0.0.1", port), handler)
+    httpd = FastServer((host if server else "0.0.0.0" if lan else "127.0.0.1", port), handler)
     httpd.daemon_threads = True
     service.lan = lan or server
     service.server = server

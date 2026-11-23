@@ -17,6 +17,19 @@ APP_VERSION = "1.6"
 APP_TITLE = f"{APP_NAME} {APP_VERSION} — тренажёр по географии Казахстана"
 
 
+def safe_console():
+    """Кириллица в консоли Windows. Если вывод идёт не в окно консоли, а в файл или в журнал
+    (GitHub Actions, планировщик), Windows по умолчанию пишет в cp1252 — и print("Регионов")
+    падает с UnicodeEncodeError. Переключаем такой вывод на UTF-8; в самом окне консоли
+    Python и так выводит Юникод."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if (stream.encoding or "").lower().replace("-", "") != "utf8":
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def user_data_dir(platform: str = sys.platform, env=os.environ, home: Path = None) -> Path:
     """Стандартная папка данных пользователя для каждой ОС."""
     home = Path(home or Path.home())

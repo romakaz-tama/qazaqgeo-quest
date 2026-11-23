@@ -43,17 +43,8 @@ def stop_on_sigterm():
         pass
 
 
-def safe_console():
-    """Кириллица в консоли: на старых Windows или при выводе в файл не должно быть падения."""
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(errors="replace")
-        except (AttributeError, ValueError):
-            pass
-
-
 def main(argv=None):
-    safe_console()
+    config.safe_console()
     parser = argparse.ArgumentParser(description=config.APP_TITLE)
     parser.add_argument("--port", type=int, default=None, help="номер порта (0 — любой свободный)")
     parser.add_argument("--no-browser", action="store_true", help="не открывать браузер")

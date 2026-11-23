@@ -206,6 +206,11 @@ class DataRepository:
             self._images_cache = (stamp, frozenset(p.name for p in self.images_dir.iterdir()))
         return self._images_cache[1]
 
+    def refresh_images(self):
+        """Перечитать папку images/ (после загрузки фото). На Windows время изменения папки
+        обновляется с задержкой, поэтому одного сравнения времени недостаточно."""
+        self._images_cache = (None, frozenset())
+
     def photo_for(self, place_id: str) -> Optional[Path]:
         """Путь к фото объекта, если оно положено в images/."""
         names = self._image_files()

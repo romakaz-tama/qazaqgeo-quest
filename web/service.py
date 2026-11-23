@@ -576,6 +576,9 @@ class Service:
 
     # ---------- фото ----------
     def photos_status(self) -> dict:
+        if self.photo_job["running"] or self.photo_job.get("fresh"):
+            self.repo.refresh_images()          # во время и сразу после загрузки — всегда свежий список
+            self.photo_job["fresh"] = self.photo_job["running"]
         have = sum(1 for pid in self.repo.photos if self.repo.photo_for(pid))
         extra_have = sum(1 for pid in self.repo.extra_photos if self.repo.photo_for(pid))
         job = self.photo_job
@@ -602,7 +605,7 @@ class Service:
             self.photo_job.update(done=i, total=n, current=self.repo.place(pid).name)
 
         def done(report):
-            self.photo_job.update(running=False, report=report, current="")
+            self.photo_job.update(running=False, report=report, current="", fresh=True)   # перечитать папку images
 
         dl.run_in_thread(progress, done)
         return self.photos_status()

@@ -25,4 +25,5 @@ def main():
 
 
 if __name__ == "__main__":
+    config.safe_console()
     sys.exit(main())

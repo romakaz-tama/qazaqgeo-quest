@@ -254,7 +254,7 @@ class WebTests(unittest.TestCase):
         self.login()
         self.post("/api/photos/download")
         import time
-        for _ in range(100):
+        for _ in range(600):                 # до 30 секунд: на Windows запись файлов медленнее
             st = self.get("/api/photos")
             if not st["running"]:
                 break
