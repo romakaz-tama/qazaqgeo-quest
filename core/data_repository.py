@@ -211,6 +211,10 @@ class DataRepository:
         обновляется с задержкой, поэтому одного сравнения времени недостаточно."""
         self._images_cache = (None, frozenset())
 
+    def photo_exists(self, place_id: str) -> bool:
+        """Проверка прямо на диске, без кэша: для счётчика «загружено N из M» во время загрузки."""
+        return any((self.images_dir / f"{place_id}{ext}").is_file() for ext in config.PHOTO_EXTENSIONS)
+
     def photo_for(self, place_id: str) -> Optional[Path]:
         """Путь к фото объекта, если оно положено в images/."""
         names = self._image_files()

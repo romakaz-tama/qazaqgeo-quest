@@ -576,11 +576,10 @@ class Service:
 
     # ---------- фото ----------
     def photos_status(self) -> dict:
-        if self.photo_job["running"] or self.photo_job.get("fresh"):
-            self.repo.refresh_images()          # во время и сразу после загрузки — всегда свежий список
-            self.photo_job["fresh"] = self.photo_job["running"]
-        have = sum(1 for pid in self.repo.photos if self.repo.photo_for(pid))
-        extra_have = sum(1 for pid in self.repo.extra_photos if self.repo.photo_for(pid))
+        # Считаем прямо по файлам: загрузка идёт в другом потоке, а кэш списка папки может отстать
+        # (на Windows время изменения папки обновляется с задержкой)
+        have = sum(1 for pid in self.repo.photos if self.repo.photo_exists(pid))
+        extra_have = sum(1 for pid in self.repo.extra_photos if self.repo.photo_exists(pid))
         job = self.photo_job
         report = job["report"]
         return {"have": have, "total": len(self.repo.photos), "running": job["running"],
@@ -605,7 +604,9 @@ class Service:
             self.photo_job.update(done=i, total=n, current=self.repo.place(pid).name)
 
         def done(report):
-            self.photo_job.update(running=False, report=report, current="", fresh=True)   # перечитать папку images
+            with self.lock:                     # тот же замок, что у запросов: никто не прочтёт «полусостояние»
+                self.repo.refresh_images()      # карточки сразу увидят новые фото
+                self.photo_job.update(running=False, report=report, current="")
 
         dl.run_in_thread(progress, done)
         return self.photos_status()

@@ -216,11 +216,20 @@ def lan_addresses() -> list[str]:
             found.append(sk.getsockname()[0])
     except OSError:
         pass
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            found.append(info[4][0])
-    except OSError:
-        pass
+    # Дополнительно — адреса по имени компьютера. На macOS (и в сетях без DNS) этот запрос
+    # может висеть ~35 секунд, поэтому ждём не дольше 2 секунд в отдельном потоке.
+    by_name: list[str] = []
+
+    def lookup():
+        try:
+            by_name.extend(info[4][0] for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET))
+        except OSError:
+            pass
+
+    t = threading.Thread(target=lookup, daemon=True)
+    t.start()
+    t.join(timeout=2)
+    found.extend(list(by_name))
     return [ip for ip in dict.fromkeys(found) if not ip.startswith(("127.", "0."))]
 
 
