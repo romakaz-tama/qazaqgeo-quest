@@ -46,9 +46,13 @@ jobs:
         shell: bash
         run: |
           exe=dist/QazaqGeo/QazaqGeo; [ -f "$exe.exe" ] && exe="$exe.exe"
-          QAZAQGEO_HOME="$RUNNER_TEMP/qg" "$exe" --no-browser --port 8765 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/healthz && exit 0; sleep 1; done
-          echo "Собранная программа не ответила"; exit 1
+          ls -la dist/QazaqGeo | head -20
+          QAZAQGEO_HOME="$RUNNER_TEMP/qg" PYTHONUNBUFFERED=1 "$exe" --no-browser --port 8765 > "$RUNNER_TEMP/app.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8765/healthz; then echo; cat "$RUNNER_TEMP/app.log"; exit 0; fi
+            sleep 1
+          done
+          echo "Собранная программа не ответила. Её вывод:"; cat "$RUNNER_TEMP/app.log"; exit 1
       - name: Архив
         shell: bash
         run: |
