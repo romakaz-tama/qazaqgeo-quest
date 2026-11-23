@@ -1,0 +1,16 @@
+# В образ попадает только то, что нужно для работы (см. COPY в Dockerfile)
+.git
+.github
+.ruff_cache
+**/__pycache__
+*.pyc
+stats.db
+images
+build
+dist
+docs
+tests
+tools
+deploy
+*.zip
+.env

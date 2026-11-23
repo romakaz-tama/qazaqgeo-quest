@@ -1,0 +1,29 @@
+# Служба systemd для сервера без Docker (Ubuntu/Debian и др.). Установка — docs/DEPLOY.md, вариант Б.
+#   sudo cp deploy/qazaqgeo.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now qazaqgeo
+[Unit]
+Description=QazaqGeo Quest — тренажёр по географии Казахстана
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=qazaqgeo
+Group=qazaqgeo
+WorkingDirectory=/opt/qazaqgeo
+EnvironmentFile=/etc/qazaqgeo.env
+Environment=QAZAQGEO_HOME=/var/lib/qazaqgeo
+Environment=PYTHONUNBUFFERED=1
+# слушаем только 127.0.0.1: снаружи программа доступна через nginx (https)
+ExecStart=/usr/bin/python3 main.py --server --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=3
+# защита: программа может писать только в свою папку данных
+StateDirectory=qazaqgeo
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/qazaqgeo
+
+[Install]
+WantedBy=multi-user.target

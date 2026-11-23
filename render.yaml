@@ -1,0 +1,22 @@
+# Render.com Blueprint: Render → New → Blueprint → выбрать репозиторий на GitHub.
+# Сайт собирается из Dockerfile и обновляется сам после каждого push в ветку main.
+# Ключ учителя Render придумает сам: Dashboard → qazaqgeo-quest → Environment → QAZAQGEO_ADMIN_KEY.
+services:
+  - type: web
+    name: qazaqgeo-quest
+    runtime: docker
+    plan: free              # бесплатно; засыпает через 15 минут без посетителей, просыпается ~1 минуту
+    region: frankfurt       # ближайший к Казахстану регион Render
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: QAZAQGEO_ADMIN_KEY
+        generateValue: true
+      - key: QAZAQGEO_HOME
+        value: /data
+    # На бесплатном плане диск временный: статистика пропадает при каждом засыпании и обновлении.
+    # Чтобы она сохранялась, выберите план starter и раскомментируйте постоянный диск:
+    # disk:
+    #   name: qazaqgeo-data
+    #   mountPath: /data
+    #   sizeGB: 1

@@ -1,0 +1,7 @@
+# Программе не нужны внешние библиотеки: http.server, sqlite3, json, csv, urllib,
+# threading входят в стандартный Python 3.11+. Интерфейс открывается в браузере.
+#
+# Только для разработчика:
+#   playwright   — сквозная проверка в Chromium (tests/e2e_browser.py)
+#   pillow       — картинки-заглушки в этой проверке
+#   pyinstaller  — сборка QazaqGeo.exe (build_exe.bat)

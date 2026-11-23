@@ -1,0 +1,85 @@
+# Проверка на трёх ОС и трёх версиях Python при каждом push в GitHub.
+# Результаты видны на вкладке Actions репозитория.
+name: tests
+
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python: ["3.11", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Автотесты (ядро и HTTP-сервер)
+        run: python -m unittest discover tests -v
+      - name: Проверка данных
+        run: python tools/validate_data.py
+      - name: Запуск программы и ответ сервера
+        shell: bash
+        run: |
+          python main.py --no-browser --port 8765 &
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            curl -sf http://127.0.0.1:8765/api/bootstrap > /dev/null && exit 0
+            sleep 1
+          done
+          echo "Сервер не ответил"; exit 1
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Установка Playwright
+        run: |
+          pip install playwright pillow
+          python -m playwright install --with-deps chromium firefox webkit
+      - name: Сквозная проверка в браузерах (Chromium, Firefox, WebKit/Safari)
+        run: python tests/e2e_platforms.py --all-browsers
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: docs/screenshots
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Проверка стиля (ruff)
+        run: |
+          pip install ruff
+          ruff check --isolated --select E,F,W --ignore E501,E701,E702,E731 .
+
+  docker:
+    # Образ для сервера: собирается, запускается, отвечает и соблюдает права учителя
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Сборка образа
+        run: docker build -t qazaqgeo-quest .
+      - name: Запуск и проверка
+        run: |
+          docker run -d --name qg -p 8000:8000 -e QAZAQGEO_ADMIN_KEY=ci-key -v qg-data:/data qazaqgeo-quest
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/healthz && break; sleep 1; done
+          curl -sf http://127.0.0.1:8000/healthz
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/api/settings \
+                 -H 'Content-Type: application/json' -d '{"quiz_length":20}')
+          test "$code" = 403 || { echo "без ключа настройки должны быть закрыты, а код $code"; exit 1; }
+          curl -sf -o /dev/null http://127.0.0.1:8000/manifest.webmanifest
+          docker restart qg && sleep 3 && curl -sf http://127.0.0.1:8000/healthz
+          test "$(docker inspect -f '{{.Config.User}}' qg)" = qazaqgeo
+      - name: Журнал контейнера
+        if: always()
+        run: docker logs qg

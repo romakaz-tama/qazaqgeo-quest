@@ -1,0 +1,660 @@
+{
+ "_meta": {
+  "description": "Фотографии объектов с Wikimedia Commons. Скачиваются программой (Настройки → «Загрузить фото») или командой python tools/download_photos.py в папку images/.",
+  "license_note": "Каждое фото распространяется по своей лицензии; автор и лицензия показываются в карточке объекта и в списке «О программе». Изображения CC BY-SA — с обязательным указанием автора.",
+  "checked": "2026-11-16"
+ },
+ "photos": {
+  "burabay": {
+   "file": "Посёлок_Боровое.JPG",
+   "width": 2560,
+   "author": "Kalabaha1969",
+   "license": "CC0",
+   "source": "https://commons.wikimedia.org/wiki/File:Посёлок_Боровое.JPG"
+  },
+  "korgalzhyn": {
+   "file": "Korgalzhinskiy_Nature_Reserve.JPG",
+   "width": 2560,
+   "author": "Tomiris",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Korgalzhinskiy_Nature_Reserve.JPG"
+  },
+  "medeu": {
+   "file": "Medeobanen1.jpg",
+   "width": 2592,
+   "author": "Kefi",
+   "license": "CC0",
+   "source": "https://commons.wikimedia.org/wiki/File:Medeobanen1.jpg"
+  },
+  "shymbulak": {
+   "file": "Вид_на_горы_со_станции_канатной_дороги_курорта_Чимбулак.JPG",
+   "width": 2560,
+   "author": "Kalabaha1969",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Вид_на_горы_со_станции_канатной_дороги_курорта_Чимбулак.JPG"
+  },
+  "big_almaty_lake": {
+   "file": "Большое_Алматинское_озеро.jpg",
+   "width": 1024,
+   "author": "ru:User:Rise2Rise",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Большое_Алматинское_озеро.jpg"
+  },
+  "charyn": {
+   "file": "Panorama(sharyn).jpg",
+   "width": 1479,
+   "author": "Iris1987",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Panorama(sharyn).jpg"
+  },
+  "kaindy": {
+   "file": "Kaindy_lake_south-east_Kazakhstan.jpg",
+   "width": 1600,
+   "author": "Jonas Satkauskas",
+   "license": "Attribution",
+   "source": "https://commons.wikimedia.org/wiki/File:Kaindy_lake_south-east_Kazakhstan.jpg"
+  },
+  "tamgaly": {
+   "file": "Tanbaly.jpg",
+   "width": 600,
+   "author": "Jonas Satkauskas",
+   "license": "Attribution",
+   "source": "https://commons.wikimedia.org/wiki/File:Tanbaly.jpg"
+  },
+  "altyn_emel": {
+   "file": "Кербулакский_район,_поющий_бархан_сверху_(4).jpg",
+   "width": 5272,
+   "author": "Nikolai Bulykin",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Кербулакский_район,_поющий_бархан_сверху_(4).jpg"
+  },
+  "alakol": {
+   "file": "Alakol_and_Sasykkol.jpg",
+   "width": 1036,
+   "author": "NASA",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Alakol_and_Sasykkol.jpg"
+  },
+  "yasawi": {
+   "file": "Маузолеј_Ходже_Ахмеда_Јасавија_(град_Туркестан,_Казахстан).jpg",
+   "width": 4264,
+   "author": "Petar Milošević",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Маузолеј_Ходже_Ахмеда_Јасавија_(град_Туркестан,_Казахстан).jpg"
+  },
+  "otrar": {
+   "file": "Ovidio_Guaita_16.jpg",
+   "width": 4000,
+   "author": "Warekau",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Ovidio_Guaita_16.jpg"
+  },
+  "aksu_zhabagly": {
+   "file": "Kshi-Kaindy_pass_and_Bugulutur_mountain_(Aksu-Zhabagly_Nature_Reserve,_Kazakhstan).png",
+   "width": 1730,
+   "author": "V.A. Kovshar",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Kshi-Kaindy_pass_and_Bugulutur_mountain_(Aksu-Zhabagly_Nature_Reserve,_Kazakhstan).png"
+  },
+  "aisha_bibi": {
+   "file": "Aisha_bibi.png",
+   "width": 1037,
+   "author": "Lamassu Design Gurdjieff",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Aisha_bibi.png"
+  },
+  "baikonur": {
+   "file": "Baikonur_Cosmodrome_Soyuz_launch_pad.jpg",
+   "width": 4256,
+   "author": "Bill Ingalls (NASA)",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Baikonur_Cosmodrome_Soyuz_launch_pad.jpg"
+  },
+  "north_aral": {
+   "file": "AralSea_ComparisonApr2005-06.jpg",
+   "width": 540,
+   "author": "Jesse Allen, NASA Earth Observatory",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:AralSea_ComparisonApr2005-06.jpg"
+  },
+  "balkhash": {
+   "file": "Lake_Balkhash.jpg",
+   "width": 1496,
+   "author": "Юрий Иванков",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Lake_Balkhash.jpg"
+  },
+  "karkaraly": {
+   "file": "Каркаралинский_заповедник.JPG",
+   "width": 2048,
+   "author": "Wassily",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Каркаралинский_заповедник.JPG"
+  },
+  "alasha_khan": {
+   "file": "Alasha-Khan_Mausoleum-1.jpg",
+   "width": 5472,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Alasha-Khan_Mausoleum-1.jpg"
+  },
+  "ulytau_mountains": {
+   "file": "Горы_Улытау_3.jpg",
+   "width": 6000,
+   "author": "Droppank",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Горы_Улытау_3.jpg"
+  },
+  "bayanaul": {
+   "file": "Landscape_of_Bayanaul_2.jpg",
+   "width": 3072,
+   "author": "Ekamaloff",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Landscape_of_Bayanaul_2.jpg"
+  },
+  "naurzum": {
+   "file": "Naurzum_nature_reserve.JPG",
+   "width": 2560,
+   "author": "Tomiris",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Naurzum_nature_reserve.JPG"
+  },
+  "atyrau_bridge": {
+   "file": "Atyrau_City_2025.jpg",
+   "width": 2062,
+   "author": "SamPatriot",
+   "license": "CC BY 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Atyrau_City_2025.jpg"
+  },
+  "pugachev_museum": {
+   "file": "Дом_атамана_в_Уральске_-_2.jpg",
+   "width": 4032,
+   "author": "ArsenG",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Дом_атамана_в_Уральске_-_2.jpg"
+  },
+  "karagiye": {
+   "file": "View_of_Karagiye_Depression.JPG",
+   "width": 3264,
+   "author": "Thermokarst",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:View_of_Karagiye_Depression.JPG"
+  },
+  "markakol": {
+   "file": "Markakol_1.jpg",
+   "width": 3826,
+   "author": "Dmitry A. Mottl",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Markakol_1.jpg"
+  },
+  "zaisan": {
+   "file": "Zaysan.jpg",
+   "width": 1459,
+   "author": "NASA",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Zaysan.jpg"
+  },
+  "semey_polygon": {
+   "file": "RIAN_archive_440215_Kurchatov_city.jpg",
+   "width": 1024,
+   "author": "Александр Лыскин / РИА Новости",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:RIAN_archive_440215_Kurchatov_city.jpg"
+  },
+  "karakhan": {
+   "file": "Karakhan_Mausoleum.JPG",
+   "width": 4320,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Karakhan_Mausoleum.JPG"
+  },
+  "zenkov_cathedral": {
+   "file": "Алматы,_Вознесенский_собор_(1).jpg",
+   "width": 5216,
+   "author": "Nikolai Bulykin",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Алматы,_Вознесенский_собор_(1).jpg"
+  },
+  "khan_shatyr": {
+   "file": "Khan_Shatyr.jpg",
+   "width": 6000,
+   "author": "Quarot",
+   "license": "CC0",
+   "source": "https://commons.wikimedia.org/wiki/File:Khan_Shatyr.jpg"
+  },
+  "mashkhur_zhusup": {
+   "file": "Mashkhur-Zhusup_Mosque.png",
+   "width": 1261,
+   "author": "Talim TV",
+   "license": "CC BY 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Mashkhur-Zhusup_Mosque.png"
+  },
+  "botai": {
+   "file": "Историческое_поселение_Ботай.jpg",
+   "width": 960,
+   "author": "Zhuldyz bio",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Историческое_поселение_Ботай.jpg"
+  },
+  "belukha": {
+   "file": "GoraBeluha.jpg",
+   "width": 2592,
+   "author": "Elgin Yuri",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:GoraBeluha.jpg"
+  },
+  "shakpak_ata": {
+   "file": "Shakpak-Ata_outside.jpg",
+   "width": 3024,
+   "author": "Ananari",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Shakpak-Ata_outside.jpg"
+  },
+  "shymkent_dendro": {
+   "file": "Dendropark_Shymkent.jpg",
+   "width": 1029,
+   "author": "ItsAsyl",
+   "license": "CC0",
+   "source": "https://commons.wikimedia.org/wiki/File:Dendropark_Shymkent.jpg"
+  },
+  "korkyt_ata": {
+   "file": "Korkyt_Ata_Memorial_IMG_3256_Korkyt_Ata,_Kazakhstan_(36999693594).jpg",
+   "width": 3158,
+   "author": "Ninara from Helsinki, Finland",
+   "license": "CC BY 2.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Korkyt_Ata_Memorial_IMG_3256_Korkyt_Ata,_Kazakhstan_(36999693594).jpg"
+  },
+  "karlag": {
+   "file": "Dolinka_Museum_1.JPG",
+   "width": 4608,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Dolinka_Museum_1.JPG"
+  },
+  "bozzhyra": {
+   "file": "Bozzhyra_valley,_Mangistau,_Kazakhstan.jpg",
+   "width": 4160,
+   "author": "Berik Aday",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Bozzhyra_valley,_Mangistau,_Kazakhstan.jpg"
+  },
+  "khromtau": {
+   "file": "Chromtau.jpg",
+   "width": 960,
+   "author": "Polk",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Chromtau.jpg"
+  },
+  "mugodzhary": {
+   "file": "Актюбинская_область._Горы_Мугоджары._Берёзовая_роща.jpg",
+   "width": 1082,
+   "author": "Yuriy75",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Актюбинская_область._Горы_Мугоджары._Берёзовая_роща.jpg"
+  },
+  "rudny": {
+   "file": "Rudny_aerial_2023.jpg",
+   "width": 3841,
+   "author": "Łukasz Świerczewski",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Rudny_aerial_2023.jpg"
+  },
+  "kolsai": {
+   "file": "Kolsai_lakes.Mountains.jpg",
+   "width": 4208,
+   "author": "Dimash Kenesbek",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Kolsai_lakes.Mountains.jpg"
+  },
+  "issyk_kurgan": {
+   "file": "Golden_Man_(Issyk_kurgan).jpg",
+   "width": 1354,
+   "author": "eggry",
+   "license": "CC BY-SA 2.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Golden_Man_(Issyk_kurgan).jpg"
+  },
+  "kok_tobe": {
+   "file": "View_of_Kok-Tobe_amusement_part_and_Almaty_T.V_Tower..JPG",
+   "width": 3456,
+   "author": "Rudolph.A.furtado",
+   "license": "CC0",
+   "source": "https://commons.wikimedia.org/wiki/File:View_of_Kok-Tobe_amusement_part_and_Almaty_T.V_Tower..JPG"
+  },
+  "palace_peace": {
+   "file": "Palace_of_Peace_and_Reconciliation_(pyramid).jpg",
+   "width": 3024,
+   "author": "Nikolamikovic82",
+   "license": "CC0",
+   "source": "https://commons.wikimedia.org/wiki/File:Palace_of_Peace_and_Reconciliation_(pyramid).jpg"
+  },
+  "sauran": {
+   "file": "Sauran_1.jpg",
+   "width": 5472,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Sauran_1.jpg"
+  },
+  "arystan_bab": {
+   "file": "Arystan_Bab_mausoleum_left_02.jpg",
+   "width": 3264,
+   "author": "Дмитрий Кошелев",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Arystan_Bab_mausoleum_left_02.jpg"
+  },
+  "beket_ata": {
+   "file": "Некрополь_Бекет-Ата.JPG",
+   "width": 1632,
+   "author": "Adaykz",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Некрополь_Бекет-Ата.JPG"
+  },
+  "jochi_khan": {
+   "file": "Dzhuchi_khan_mausoleum.jpg",
+   "width": 1549,
+   "author": "Aeon32",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Dzhuchi_khan_mausoleum.jpg"
+  },
+  "zharkent_mosque": {
+   "file": "Жаркент,_дунганская_мечеть_(1).jpg",
+   "width": 4178,
+   "author": "Nikolai Bulykin",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Жаркент,_дунганская_мечеть_(1).jpg"
+  },
+  "rakhmanov": {
+   "file": "Rakhmanovskie_Klyuchi.jpg",
+   "width": 4240,
+   "author": "Picasso.dm",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Rakhmanovskie_Klyuchi.jpg"
+  },
+  "akyrtas": {
+   "file": "Akyrtas.JPG",
+   "width": 4320,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Akyrtas.JPG"
+  },
+  "imantau": {
+   "file": "08_2016_Имантау_(20).jpg",
+   "width": 3072,
+   "author": "Knajz",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:08_2016_Имантау_(20).jpg"
+  },
+  "ordabasy_square": {
+   "file": "Ordabasy_Plaza_(Shymkent).jpg",
+   "width": 3543,
+   "author": "Rassim",
+   "license": "CC0",
+   "source": "https://commons.wikimedia.org/wiki/File:Ordabasy_Plaza_(Shymkent).jpg"
+  },
+  "abai_museum": {
+   "file": "Дом-музей_Абая_2014.jpg",
+   "width": 3264,
+   "author": "Мазур Владимир",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Дом-музей_Абая_2014.jpg"
+  },
+  "baiterek": {
+   "file": "Baiterek_monument_at_night.jpg",
+   "width": 1080,
+   "author": "Dauren Nabijan",
+   "license": "CC0",
+   "source": "https://commons.wikimedia.org/wiki/File:Baiterek_monument_at_night.jpg"
+  },
+  "khan_ordasy": {
+   "file": "Khan_Ordasy_Mosque.jpg",
+   "width": 2848,
+   "author": "ArsenG",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Khan_Ordasy_Mosque.jpg"
+  },
+  "turgai_geoglyphs": {
+   "file": "Ushtogay_Square_is_at_50.832933°N_65.326276°E_no_scale.jpg",
+   "width": 1421,
+   "author": "European Space Agency",
+   "license": "Attribution",
+   "source": "https://commons.wikimedia.org/wiki/File:Ushtogay_Square_is_at_50.832933°N_65.326276°E_no_scale.jpg"
+  },
+  "zhidebay": {
+   "file": "ЖИДЕБАЙ.jpg",
+   "width": 4503,
+   "author": "Жанар Б",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:ЖИДЕБАЙ.jpg"
+  },
+  "ekibastuz": {
+   "file": "Ekibastuz_GRES-2_Power_Station.jpg",
+   "width": 5366,
+   "author": "Druschba 4",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Ekibastuz_GRES-2_Power_Station.jpg"
+  },
+  "gagarin_start": {
+   "file": "Космодром_Байконур,_Гагаринский_старт_с_площадки_112.jpg",
+   "width": 3694,
+   "author": "Nikolai Bulykin",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Космодром_Байконур,_Гагаринский_старт_с_площадки_112.jpg"
+  },
+  "soyuz_landing": {
+   "file": "Soyuz_MS-27_spacecraft_lands_in_a_remote_area_near_the_town_of_Zhezkazgan,_Kazakhstan_on_Dec_9,_2025_(NHQ202512090001).jpg",
+   "width": 4000,
+   "author": "NASA/Bill Ingalls",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Soyuz_MS-27_spacecraft_lands_in_a_remote_area_near_the_town_of_Zhezkazgan,_Kazakhstan_on_Dec_9,_2025_(NHQ202512090001).jpg"
+  },
+  "assy_turgen": {
+   "file": "Плато_Ассы,_обсерватория_(3).jpg",
+   "width": 5472,
+   "author": "Nikolai Bulykin",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Плато_Ассы,_обсерватория_(3).jpg"
+  },
+  "kurchatov_nnc": {
+   "file": "Aerial_view_of_Kurchatov,_Kazakhstan.jpg",
+   "width": 1024,
+   "author": "Mark Pitcher",
+   "license": "CC BY 2.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Aerial_view_of_Kurchatov,_Kazakhstan.jpg"
+  },
+  "temirtau": {
+   "file": "Qarmet_Combine_in_Temirtau_(2019-02-16).jpg",
+   "width": 5568,
+   "author": "Ilya Varlamov",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Qarmet_Combine_in_Temirtau_(2019-02-16).jpg"
+  },
+  "aktau_port": {
+   "file": "Port_Aktau.jpg",
+   "width": 3848,
+   "author": "Ashina",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Port_Aktau.jpg"
+  },
+  "balkhash_copper": {
+   "file": "Balkhash_copper_smelting_complex.jpg",
+   "width": 1600,
+   "author": "Athineos",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Balkhash_copper_smelting_complex.jpg"
+  },
+  "pavlodar_aluminium": {
+   "file": "Kazakhstan_Aluminium_Smelter.jpg",
+   "width": 5472,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Kazakhstan_Aluminium_Smelter.jpg"
+  },
+  "bukhtarma_hpp": {
+   "file": "Bukhtarminskoe_2.jpg",
+   "width": 1200,
+   "author": "Dmitry A. Mottl",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Bukhtarminskoe_2.jpg"
+  },
+  "shardara": {
+   "file": "Shardara_Reservoir.JPG",
+   "width": 5472,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Shardara_Reservoir.JPG"
+  },
+  "zerenda": {
+   "file": "Zerenda_June_07.jpg",
+   "width": 4640,
+   "author": "Saltanat-alikhanova",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Zerenda_June_07.jpg"
+  },
+  "katon_karagay": {
+   "file": "Katon-Karagay_National_Park.jpg",
+   "width": 8256,
+   "author": "Seitov Sultanbai",
+   "license": "CC BY 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Katon-Karagay_National_Park.jpg"
+  },
+  "sairam_ugam": {
+   "file": "Sayram-Ugam_National_Park.jpg",
+   "width": 4032,
+   "author": "Jupiterjo",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Sayram-Ugam_National_Park.jpg"
+  },
+  "barsakelmes": {
+   "file": "Barsakelmes_Nature_Reserve_in_the_Aral_Sea_in_Kazakhstan_(iss071e462182).jpg",
+   "width": 4928,
+   "author": "NASA Johnson Space Center",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Barsakelmes_Nature_Reserve_in_the_Aral_Sea_in_Kazakhstan_(iss071e462182).jpg"
+  },
+  "aktolagay": {
+   "file": "Горы_Актолагай_ч.2.jpg",
+   "width": 5760,
+   "author": "PuzatikVu",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Горы_Актолагай_ч.2.jpg"
+  },
+  "bektau_ata": {
+   "file": "Bektau-Ata_rocks.JPG",
+   "width": 1600,
+   "author": "Юрий Иванков",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Bektau-Ata_rocks.JPG"
+  },
+  "shalkar_lake": {
+   "file": "Shalkar_Lake_2021-08-31_Sentinel-2_L2A_True_color.jpg",
+   "width": 2500,
+   "author": "European Space Agency",
+   "license": "Attribution",
+   "source": "https://commons.wikimedia.org/wiki/File:Shalkar_Lake_2021-08-31_Sentinel-2_L2A_True_color.jpg"
+  },
+  "tamgaly_tas": {
+   "file": "Tamgaly-Tas_Petroglyphs.JPG",
+   "width": 4752,
+   "author": "Stomac",
+   "license": "CC BY 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Tamgaly-Tas_Petroglyphs.JPG"
+  },
+  "alzhir": {
+   "file": "Memorial_on_the_site_of_the_ALZhIR.jpg",
+   "width": 4608,
+   "author": "t_y_l",
+   "license": "CC BY-SA 2.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Memorial_on_the_site_of_the_ALZhIR.jpg"
+  },
+  "babaji_khatun": {
+   "file": "Babazhi_Khatun_Mausoleum.JPG",
+   "width": 2304,
+   "author": "Stomac",
+   "license": "CC BY 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Babazhi_Khatun_Mausoleum.JPG"
+  },
+  "kozy_korpesh": {
+   "file": "Kozy_Korpesh_—_Bayan_Sulu_mausoleum.JPG",
+   "width": 5166,
+   "author": "Mikhail Antonov (Xeofox)",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Kozy_Korpesh_—_Bayan_Sulu_mausoleum.JPG"
+  },
+  "shymkent_citadel": {
+   "file": "Citadel-Shymkent-Kazakhstan.jpg",
+   "width": 5198,
+   "author": "TheGreatSteppe",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Citadel-Shymkent-Kazakhstan.jpg"
+  },
+  "sayram": {
+   "file": "Sayram_minaret.JPG",
+   "width": 1200,
+   "author": "Xhancock",
+   "license": "Public domain",
+   "source": "https://commons.wikimedia.org/wiki/File:Sayram_minaret.JPG"
+  },
+  "kazakh_eli": {
+   "file": "Kazakh_Eli_Monument_01.jpg",
+   "width": 4707,
+   "author": "Bernard Gagnon",
+   "license": "CC0",
+   "source": "https://commons.wikimedia.org/wiki/File:Kazakh_Eli_Monument_01.jpg"
+  },
+  "astana_opera": {
+   "file": "The_State_Opera_and_Ballet_Theatre_“Astana_Opera”.jpg",
+   "width": 3024,
+   "author": "Nikolamikovic82",
+   "license": "CC0",
+   "source": "https://commons.wikimedia.org/wiki/File:The_State_Opera_and_Ballet_Theatre_“Astana_Opera”.jpg"
+  },
+  "independence_monument": {
+   "file": "Independence_Monument_Repubic_Square_Almaty.jpg",
+   "width": 4000,
+   "author": "Radosław Botev",
+   "license": "CC BY 3.0 pl",
+   "source": "https://commons.wikimedia.org/wiki/File:Independence_Monument_Repubic_Square_Almaty.jpg"
+  },
+  "khorgos": {
+   "file": "New_Khorgos_Port_of_Entry.jpg",
+   "width": 9203,
+   "author": "Akira CA",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:New_Khorgos_Port_of_Entry.jpg"
+  },
+  "kapshagay_hpp": {
+   "file": "Конаев,_Капчагайская_ГЭС_сверху.jpg",
+   "width": 5272,
+   "author": "Nikolai Bulykin",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Конаев,_Капчагайская_ГЭС_сверху.jpg"
+  },
+  "charyn_ash": {
+   "file": "Чарынская_ясеневая_роща_(4).jpg",
+   "width": 4232,
+   "author": "ElenaLitera",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Чарынская_ясеневая_роща_(4).jpg"
+  },
+  "abylai_residence": {
+   "file": "Abylay_Khan_Residence.JPG",
+   "width": 4608,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Abylay_Khan_Residence.JPG"
+  },
+  "dombauyl": {
+   "file": "Dombauyl.jpg",
+   "width": 7952,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Dombauyl.jpg"
+  },
+  "besshatyr": {
+   "file": "Besshatyr.jpg",
+   "width": 5472,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Besshatyr.jpg"
+  }
+ }
+}

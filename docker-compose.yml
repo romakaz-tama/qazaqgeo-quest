@@ -1,0 +1,22 @@
+# Запуск на своём сервере (VPS, сервер колледжа):
+#   1) cp deploy/.env.example .env   и впишите свой ключ учителя
+#   2) docker compose up -d --build
+#   3) откройте http://адрес-сервера:8000   (для https — nginx, см. docs/DEPLOY.md)
+# Обновление после git pull:  docker compose up -d --build
+services:
+  qazaqgeo:
+    build: .
+    image: qazaqgeo-quest:latest
+    container_name: qazaqgeo
+    restart: unless-stopped
+    ports:
+      # "8000:8000" — открыт всем; за nginx на этом же сервере замените на "127.0.0.1:8000:8000"
+      - "${QAZAQGEO_BIND:-8000}:8000"
+    environment:
+      QAZAQGEO_ADMIN_KEY: ${QAZAQGEO_ADMIN_KEY:?Задайте QAZAQGEO_ADMIN_KEY в файле .env}
+      QAZAQGEO_PUBLIC_URL: ${QAZAQGEO_PUBLIC_URL:-}
+    volumes:
+      - qazaqgeo-data:/data
+
+volumes:
+  qazaqgeo-data:

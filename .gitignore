@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+stats.db
+images/*.jpg
+images/*.png
+images/*.part
+build/
+dist/
+*.spec
+
+# секреты и локальные файлы
+.env
+*.db-journal
+.ruff_cache/
+*.zip
