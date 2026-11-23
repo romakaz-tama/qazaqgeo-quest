@@ -70,6 +70,9 @@ class StatsStore:
     def __init__(self, path: Union[str, Path] = ":memory:"):
         # check_same_thread=False: веб-сервер обрабатывает запросы в разных потоках,
         # но обращается к базе строго по очереди (под блокировкой в web/service.py)
+        if str(path) != ":memory:":
+            # папка данных может ещё не существовать (например, новая QAZAQGEO_HOME) — создаём её
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(str(path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")

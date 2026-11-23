@@ -164,7 +164,7 @@ class ServerLimitsTests(unittest.TestCase):
 class LaunchTests(unittest.TestCase):
     def test_main_server_uses_port_env_and_stops_on_sigterm(self):
         """Так программу запускают Docker и Render: python main.py --server, порт в PORT, остановка — SIGTERM."""
-        home = tempfile.mkdtemp()
+        home = str(Path(tempfile.mkdtemp()) / "новая папка" / "данные")   # ещё не существует
         env = dict(os.environ, PORT="0", QAZAQGEO_HOME=home, QAZAQGEO_ADMIN_KEY="k", PYTHONUNBUFFERED="1")
         proc = subprocess.Popen([sys.executable, str(ROOT / "main.py"), "--server", "--host", "127.0.0.1"],
                                 cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
