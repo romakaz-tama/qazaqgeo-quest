@@ -184,6 +184,29 @@ with sync_playwright() as p:
     assert m.locator(".hud-stop .icon-only").is_visible() and not m.locator(".hud-stop .mouse-wide").is_visible()
     hud = m.locator(".hud").bounding_box(); assert hud["width"] >= 380, hud
     m.locator(".option").first.click(); m.wait_for_selector(".feedback"); m.screenshot(path=f"{OUT}/21_mobile_hud.png")
+    # Казахский язык интерфейса: кнопка «ҚАЗ» в шапке переводит все экраны, выбор запоминается
+    k = b.new_page(viewport={"width": 1366, "height": 860})
+    k.on("pageerror", lambda e: errors.append(str(e)))
+    k.goto(BASE + "#/menu"); k.wait_for_selector(".hero")
+    k.click("#langBtn"); k.wait_for_selector(".menu-section h2:has-text('Викториналар')")
+    assert k.evaluate("document.documentElement.lang") == "kk"
+    assert k.locator(".topnav a[href='#/settings']").inner_text() == "Баптаулар"
+    assert k.locator("#langBtn").inner_text() == "РУС"
+    shot(k, "22_kk_menu")
+    k.click("[data-mode=category]"); k.wait_for_selector("#modalTitle:has-text('Тақырып бойынша')")
+    assert "Табиғат" in k.locator(".setup").inner_text()          # темы перевёл Python (заголовок X-Lang)
+    k.click(".modal-actions .btn.primary"); k.wait_for_selector(".hud-label:has-text('Ұпай')")
+    k.locator(".option").first.click(); k.wait_for_selector(".feedback")
+    assert any(w in k.locator(".feedback").inner_text() for w in ("Дұрыс!", "Қате.")), "ответ проверил Python"
+    shot(k, "23_kk_quiz")
+    k.goto(BASE + "#/map"); k.wait_for_selector(".map-wrap svg")
+    k.click(".region[data-id='mangystau']", position={"x": 60, "y": 60}); k.wait_for_selector("#info .facts:has-text('Орталығы')")
+    shot(k, "24_kk_map")
+    k.goto(BASE + "#/settings"); k.wait_for_selector("h1:has-text('Баптаулар')"); shot(k, "25_kk_settings")
+    k.reload(); k.wait_for_selector("h1:has-text('Баптаулар')")            # язык сохранился после перезагрузки
+    k.click(".lang-switch input[value=ru] + span"); k.wait_for_selector("h1:has-text('Настройки')")
+    assert k.locator("#langBtn").inner_text() == "ҚАЗ"
+    k.close()
     # CSV
     with page.expect_download() as d:
         page.goto(BASE + "#/settings"); page.wait_for_selector("[data-csv='1']"); page.click("[data-csv='1']")

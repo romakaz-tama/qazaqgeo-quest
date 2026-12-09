@@ -18,18 +18,19 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#/menu" aria-label="Главное меню">
+    <a class="brand" href="#/menu" aria-label="Главное меню" data-i18n-aria="nav.home">
       <span class="brand-mark" aria-hidden="true"></span>
       <span>QazaqGeo <b>Quest</b></span>
     </a>
     <nav class="topnav" id="topnav" hidden>
-      <a href="#/map">Карта</a>
-      <a href="#/reference">Справочник</a>
-      <a href="#/stats">Статистика</a>
-      <a href="#/settings">Настройки</a>
+      <a href="#/map" data-i18n="nav.map">Карта</a>
+      <a href="#/reference" data-i18n="nav.reference">Справочник</a>
+      <a href="#/stats" data-i18n="nav.stats">Статистика</a>
+      <a href="#/settings" data-i18n="nav.settings">Настройки</a>
     </nav>
     <div class="topbar-right">
-      <button class="ghost" id="helpBtn" title="Как играть (F1)">?</button>
+      <button class="ghost lang-btn" id="langBtn" title="Тіл / Язык">ҚАЗ</button>
+      <button class="ghost" id="helpBtn" title="Как играть (F1)" data-i18n-title="help.button">?</button>
       <a class="player-chip" id="playerChip" href="#/login" hidden></a>
     </div>
   </header>
@@ -42,6 +43,7 @@
       <div class="modal-actions" id="modalActions"></div>
     </div>
   </div>
+  <script src="/i18n.js"></script>   <!-- словарь ru/kk: загружается раньше программы -->
   <script src="/app.js"></script>
 </body>
 </html>

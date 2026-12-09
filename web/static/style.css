@@ -60,6 +60,8 @@ button, input, select { font: inherit; color: inherit; }
 .ghost { background: rgba(255,255,255,.16); border: 0; color: #fff; width: 32px; height: 32px; border-radius: 50%;
   font-weight: 700; cursor: pointer; }
 .ghost:hover { background: rgba(255,255,255,.28); }
+.ghost.lang-btn { width: auto; border-radius: 999px; padding: 0 10px; font-size: 12px; letter-spacing: .04em; }
+.lang-row { display: flex; justify-content: flex-end; margin-bottom: 6px; }
 .player-chip { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.16); color: #fff;
   text-decoration: none; padding: 6px 12px 6px 6px; border-radius: 999px; font-size: 14px; }
 .player-chip .ava { width: 24px; height: 24px; border-radius: 50%; background: var(--gold); color: var(--text);

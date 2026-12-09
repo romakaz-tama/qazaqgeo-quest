@@ -22,6 +22,11 @@
   `stats_store` (SQLite: игроки, сессии, ответы, достижения, настройки), `achievements`, `photos`,
   `neural` (нейросеть 18→12→1 на чистом Python: шанс верного ответа, подбор вопросов, карта знаний),
   `geo` (проекция, точка в многоугольнике), `map_svg` (контуры карты для SVG), `config` (пути на всех ОС).
+- Язык интерфейса ru/kk (v1.7, `docs/KAZAKH.md`): `web/static/i18n.js` — словарь `DICT` «ключ → [ru, kk]» (между
+  метками DICT-START/END чистый JSON — его читает тест), `t(key, vars)`, язык в `localStorage` `qg.lang`; в `app.js`
+  надписи только через `t()`. Python-подписи (темы, режимы, достижения, виды мест, ошибки) переводит `core/i18n.py`
+  в `send_json` по заголовку `X-Lang`; ключи `SKIP_KEYS` (options, answer, имена) не трогает — иначе сломается проверка.
+  Новая надпись = строка в `DICT` (оба языка) или в `KK`; `tests/test_i18n.py` проверит.
 - `web/service.py` — операции API (обычные методы, тестируются без сети);
   `web/server.py` — маршруты `/api/...` и раздача `web/static` (index.html, style.css, app.js).
 - **Правильный ответ проверяет только Python**; браузер не получает ответ до выбора игрока.
@@ -39,7 +44,7 @@
 ## Команды
 ```
 python main.py                          # запуск (Windows: run.bat; macOS: run.command; Linux: ./run.sh)
-python -m unittest discover tests -v    # 156 автотестов, должны проходить на Python 3.11–3.13
+python -m unittest discover tests -v    # 170 автотестов, должны проходить на Python 3.11–3.13
 python tests/e2e_browser.py             # все экраны в Chromium + скриншоты в docs/screenshots
 python tests/e2e_platforms.py           # компьютер, планшет, Android, iPhone, режим класса
 python tools/validate_data.py           # проверка JSON, координат по границам, фото
@@ -70,11 +75,12 @@ python tools/import_wikidata.py         # обновить расширенну�
 - Новое действие, меняющее чужие данные или настройки, — через `require_host()`.
 - При смене версии менять `APP_VERSION` в `core/config.py` и `VERSION` в `web/static/sw.js`.
 
-## Состояние и дальнейшие шаги (версия 1.6)
+## Состояние и дальнейшие шаги (версия 1.7)
 - Программа готова. План работ и глав записки — `docs/PLAN.md`; тест-кейсы — `docs/TEST_CASES.md`;
   руководство — `docs/USER_GUIDE.md`; история версий — `docs/CHANGELOG.md`; источники — `docs/RESOURCES.md`.
-- Собственное улучшение студента (февраль–март, см. PLAN.md, раздел 5): рекомендуется казахский язык
-  интерфейса — делать вместе со студентом, объясняя шаги, а не за него целиком.
+- Собственное улучшение — казахский язык интерфейса — сделано в 1.7 по просьбе студента (декабрь 2026);
+  объяснение для защиты — `docs/KAZAKH.md`. Тексты вопросов/описаний пока только на русском. Перевод стоит
+  показать учителю казахского языка.
 - Репозиторий: https://github.com/romakaz-tama/qazaqgeo-quest (приватный). GitHub Actions проверяет каждый push:
   Windows, macOS, Linux × Python 3.11–3.13, браузеры, Docker, ruff — всё зелёное (23.11.2026).
   `release.yml` собирает программы для 3 ОС (проверено запуском вручную); страница Releases создаётся при push
