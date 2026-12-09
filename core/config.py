@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 APP_NAME = "QazaqGeo Quest"
-APP_VERSION = "1.6"
+APP_VERSION = "1.7"
 APP_TITLE = f"{APP_NAME} {APP_VERSION} — тренажёр по географии Казахстана"
 
 

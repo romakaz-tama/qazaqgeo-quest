@@ -62,6 +62,8 @@ class Service:
         self.brain = KnowledgeModel.from_dict(stats.get_setting("neural_model"))
         self.brain.remember(stats.answer_rows())
         self.ai_job = {"running": False, "fitted_on": self.brain.trained_on}
+        self.ai_idle = threading.Event()        # «сеть сейчас не обучается»
+        self.ai_idle.set()
         if not self.brain.ready and len(self.brain.memory.question_all) and \
                 sum(c.total for c in self.brain.memory.question_all.values()) >= MIN_TRAINED:
             self.retrain(background=True)       # ответы есть, а сеть ещё не обучена
@@ -505,11 +507,17 @@ class Service:
             self.retrain(background=True)
 
     def retrain(self, background: bool = False) -> dict:
-        """Обучить сеть заново на всех ответах из базы (последние 20 % — для проверки точности)."""
+        """Обучить сеть заново на всех ответах из базы (последние 20 % — для проверки точности).
+
+        background=False (тесты, обучение «здесь и сейчас») сначала дожидается обучения, которое уже идёт
+        в фоне, — иначе вернулось бы состояние без результата. Вызывать без self.lock в руках."""
+        if not background:
+            self.ai_idle.wait()
         with self.lock:
             if self.ai_job["running"]:
                 return self.ai_status()
             self.ai_job["running"] = True
+            self.ai_idle.clear()
             rows = self.stats.answer_rows()
 
         def work():
@@ -523,6 +531,7 @@ class Service:
                         self.ai_job["fitted_on"] = model.trained_on
                         self.stats.set_setting("neural_model", model.to_dict())
                     self.ai_job["running"] = False
+                    self.ai_idle.set()
 
         if background:
             threading.Thread(target=work, daemon=True, name="neural-fit").start()

@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from core import config
+from core import config, i18n
 
 from .service import ApiError, Service
 
@@ -159,7 +159,12 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError("Ожидался JSON-объект")
         return data
 
+    def lang_header(self) -> str:
+        # язык интерфейса, выбранный в браузере: "ru" или "kk"
+        return i18n.pick(self.headers.get("X-Lang", "").strip().lower())
+
     def send_json(self, data, status=200):
+        data = i18n.translate(data, self.lang_header())     # подписи Python — на языке игрока
         raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")

@@ -7,8 +7,8 @@
  * - Фотографии кэшируются после первого просмотра.
  * Новая версия программы → новое имя кэша → старый кэш удаляется.
  */
-const VERSION = "qazaqgeo-1.6";
-const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/manifest.webmanifest",
+const VERSION = "qazaqgeo-1.7";
+const SHELL = ["/", "/index.html", "/style.css", "/i18n.js", "/app.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
 const PHOTOS = "qazaqgeo-photos";
 

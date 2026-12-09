@@ -42,7 +42,7 @@ const adminKey = {
   set(k) { try { k ? localStorage.setItem("qg.admin", k) : localStorage.removeItem("qg.admin"); } catch (e) { /* приватный режим */ } },
 };
 const authHeaders = () => {
-  const h = { "X-Player": encodeURIComponent(store.get()) };
+  const h = { "X-Player": encodeURIComponent(store.get()), "X-Lang": lang.get() };   // язык: Python переведёт свои подписи
   if (adminKey.get()) h["X-Admin-Key"] = encodeURIComponent(adminKey.get());   // в заголовке — только латиница
   return h;
 };
@@ -53,11 +53,10 @@ async function api(path, body) {
   let res;
   try { res = await fetch(path, opts); } catch (e) {
     throw new Error(state.boot?.host?.server
-      ? "Нет связи с сервером. Проверьте интернет и обновите страницу."
-      : "Нет связи с программой. Проверьте, что окно QazaqGeo (консоль) не закрыто.");
+      ? t("err.no_server") : t("err.no_program"));
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const err = new Error(data.error || "Ошибка " + res.status); err.status = res.status; throw err; }
+  if (!res.ok) { const err = new Error(data.error || t("err.code", { code: res.status })); err.status = res.status; throw err; }
   return data;
 }
 
@@ -69,7 +68,7 @@ function toast(text, kind = "") {
   setTimeout(() => el.remove(), kind === "gold" ? 5000 : 3500);
 }
 
-function modal(title, bodyHtml, buttons = [{ text: "Понятно", primary: true }]) {
+function modal(title, bodyHtml, buttons = [{ text: t("btn.ok"), primary: true }]) {
   return new Promise(resolve => {
     const m = document.getElementById("modal");
     document.getElementById("modalTitle").textContent = title;
@@ -95,11 +94,11 @@ function modal(title, bodyHtml, buttons = [{ text: "Понятно", primary: tr
     actions.lastChild?.focus();
   });
 }
-const confirmBox = (title, text, okText = "Да") =>
-  modal(title, `<p>${esc(text)}</p>`, [{ text: "Отмена", value: false }, { text: okText, danger: true, value: true }]);
+const confirmBox = (title, text, okText = t("btn.yes")) =>
+  modal(title, `<p>${esc(text)}</p>`, [{ text: t("btn.cancel"), value: false }, { text: okText, danger: true, value: true }]);
 
 function showAchievements(list) {
-  (list || []).forEach(a => toast(`${a.icon} Новое достижение: ${a.title}`, "gold"));
+  (list || []).forEach(a => toast(`${a.icon} ${t("ach.new", { title: a.title })}`, "gold"));
 }
 
 // Короткие звуки через Web Audio — без файлов
@@ -112,26 +111,20 @@ function beep(ok) {
     notes.forEach((f, i) => {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       o.frequency.value = f; o.type = "sine";
-      const t = audioCtx.currentTime + i * 0.11;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.18);
+      const at = audioCtx.currentTime + i * 0.11;
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.15, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+      o.connect(g).connect(audioCtx.destination); o.start(at); o.stop(at + 0.18);
     });
   } catch (e) { /* звук необязателен */ }
 }
 
-const HELP = `<div class="help"><ol>
-<li><b>Карта</b> — нажмите на область или город, чтобы открыть карточку. Цветные точки — достопримечательности.
-Колесо мыши, кнопки «+/−» или два пальца на сенсорном экране — масштаб, перетаскивание — сдвиг, «⟲» — исходный вид.</li>
-<li><b>Справочник</b> — поиск объектов по названию, теме и региону.</li>
-<li><b>Викторины</b> — выберите ответ мышью или клавишами <span class="kbd">1</span>–<span class="kbd">4</span>,
-затем <span class="kbd">Enter</span> — следующий вопрос.</li>
-<li><b>Найди на карте</b> — щёлкните нужный регион; подписи на карте скрыты.</li>
-<li><b>На время</b> — как можно больше верных ответов, пока идёт таймер.</li>
-<li><b>Дуэль</b> — два игрока отвечают по очереди за одним компьютером.</li>
-<li><b>Работа над ошибками</b> — вопросы по регионам, где вы ошибались.</li>
-<li><b>Баллы</b>: 10 / 15 / 20 за лёгкий / средний / сложный вопрос, с 3-го верного ответа подряд — бонус +5…+25.</li>
-</ol><p class="muted small" style="margin-top:12px">Справка открывается клавишей <span class="kbd">F1</span>.</p></div>`;
+// Справка: тексты на выбранном языке берутся из словаря (i18n.js)
+const KBD = k => `<span class="kbd">${k}</span>`;
+const helpHtml = () => `<div class="help"><ol>
+${["help.map", "help.reference", "help.quiz", "help.find", "help.timed", "help.duel", "help.review", "help.points"]
+  .map(k => `<li>${t(k, { k1: KBD("1"), k4: KBD("4"), enter: KBD("Enter") })}</li>`).join("\n")}
+</ol><p class="muted small" style="margin-top:12px">${t("help.f1", { f1: KBD("F1") })}</p></div>`;
 
 // ---------- шапка и маршрутизация ----------
 function updateHeader() {
@@ -141,7 +134,8 @@ function updateHeader() {
   const chip = document.getElementById("playerChip");
   chip.hidden = !logged;
   if (logged) chip.innerHTML = `<span class="ava">${esc(b.player[0].toUpperCase())}</span><span class="name">${esc(b.player)}</span>`;
-  chip.title = "Сменить игрока";
+  chip.title = t("player.change");
+  chip.setAttribute("aria-label", logged ? `${t("player.change")}: ${b.player}` : t("player.change"));   // имя видно и там, где оно скрыто (узкий телефон)
   const route = location.hash.split("?")[0];
   document.querySelectorAll(".topnav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === route));
 }
@@ -158,11 +152,11 @@ async function router() {
   if (!state.boot?.player && route !== "#/login") { location.hash = "#/login"; return; }
   updateHeader();
   const view = routes[route] || viewMenu;
-  app.innerHTML = `<div class="loading">Загрузка…</div>`;
+  app.innerHTML = `<div class="loading">${t("loading")}</div>`;
   try { await view(); } catch (e) {
     if (e.status === 401) { forgetPlayer(); return; }
-    app.innerHTML = `<div class="card empty"><h2>Не удалось открыть раздел</h2><p>${esc(e.message)}</p>
-      <a class="btn" href="#/menu">В меню</a></div>`;
+    app.innerHTML = `<div class="card empty"><h2>${t("err.open")}</h2><p>${esc(e.message)}</p>
+      <a class="btn" href="#/menu">${t("btn.menu")}</a></div>`;
   }
   window.scrollTo(0, 0);
   app.focus({ preventScroll: true });
@@ -180,15 +174,15 @@ async function viewLogin() {
   await refreshBoot();
   const players = state.boot.players;
   app.innerHTML = `<div class="login card">
-    <h1>Добро пожаловать!</h1>
-    <p class="muted">Изучайте области, города и достопримечательности Казахстана.
-      У каждого игрока своя статистика, рекорды и достижения.</p>
-    ${players.length ? `<h3>Выберите профиль</h3><div class="profiles">${players.map(p =>
+    <div class="lang-row">${langSwitch()}</div>
+    <h1>${t("login.title")}</h1>
+    <p class="muted">${t("login.text")}</p>
+    ${players.length ? `<h3>${t("login.choose")}</h3><div class="profiles">${players.map(p =>
       `<button class="profile-btn" data-name="${esc(p)}"><span class="ava">${esc(p[0].toUpperCase())}</span>${esc(p)}</button>`).join("")}</div>` : ""}
-    <h3>${players.length ? "Или создайте новый" : "Создайте профиль"}</h3>
+    <h3>${players.length ? t("login.or_new") : t("login.new")}</h3>
     <form class="row" id="newPlayer" autocomplete="off">
-      <input class="input grow" id="playerName" maxlength="40" placeholder="Ваше имя" aria-label="Имя игрока">
-      <button class="btn primary" type="submit">Начать</button>
+      <input class="input grow" id="playerName" maxlength="40" placeholder="${t("login.name")}" aria-label="${t("login.name_aria")}">
+      <button class="btn primary" type="submit">${t("btn.start")}</button>
     </form>
     <div class="error-text" id="loginError"></div>
   </div>`;
@@ -201,6 +195,7 @@ async function viewLogin() {
     } catch (e) { document.getElementById("loginError").textContent = e.message; }
   };
   app.querySelectorAll(".profile-btn").forEach(b => b.onclick = () => login(b.dataset.name));
+  bindLangSwitch();
   document.getElementById("newPlayer").onsubmit = e => { e.preventDefault(); login(document.getElementById("playerName").value); };
   if (!players.length) document.getElementById("playerName").focus();
 }
@@ -209,42 +204,42 @@ async function viewLogin() {
 async function viewMenu() {
   await refreshBoot();
   const [stats, photos] = await Promise.all([api("/api/stats"), api("/api/photos")]);
-  const b = state.boot, t = stats.totals;
-  const tile = (href, ico, title, text, gold = false, attrs = "") =>
-    `<a class="tile ${gold ? "gold" : ""}" href="${href}" ${attrs}><span class="ico">${ico}</span><span><b>${title}</b><small>${text}</small></span></a>`;
+  const b = state.boot, tot = stats.totals;
+  const tile = (href, ico, key, gold = false, attrs = "") =>
+    `<a class="tile ${gold ? "gold" : ""}" href="${href}" ${attrs}><span class="ico">${ico}</span><span><b>${t(key)}</b><small>${t(key + ".text")}</small></span></a>`;
   app.innerHTML = `
   <section class="hero">
     <div>
       <h1>Сәлем, <span>${esc(b.player)}</span>!</h1>
-      <p class="muted">${b.counts.regions} регионов, ${b.counts.places} главных достопримечательностей${b.counts.all > b.counts.places
-        ? `, ещё ${fmtNum(b.counts.all - b.counts.places)} мест в расширенной базе` : ""} и ${b.counts.questions} вопросов —
-        плюс задания, которые программа составляет сама по карте и фотографиям.</p>
+      <p class="muted">${t("menu.counts", { regions: b.counts.regions, places: b.counts.places, questions: b.counts.questions })}${b.counts.all > b.counts.places
+        ? " " + t("menu.counts_extra", { n: fmtNum(b.counts.all - b.counts.places) }) : ""}
+        ${t("menu.counts_auto")}</p>
       <div class="install-slot"></div>
     </div>
     <div class="stats-strip">
-      <div class="stat"><b>${t.games}</b><span>игр сыграно</span></div>
-      <div class="stat"><b>${t.best_score}</b><span>лучший счёт</span></div>
-      <div class="stat"><b>${pct(t.accuracy)}</b><span>точность</span></div>
+      <div class="stat"><b>${tot.games}</b><span>${t("kpi.games")}</span></div>
+      <div class="stat"><b>${tot.best_score}</b><span>${t("kpi.best")}</span></div>
+      <div class="stat"><b>${pct(tot.accuracy)}</b><span>${t("kpi.accuracy")}</span></div>
     </div>
   </section>
-  ${photos.have < photos.total ? `<div class="notice">📷 <span class="grow">Фото объектов загружены не все (${photos.have} из ${photos.total}).
-    Загрузите их один раз — понадобится интернет.</span><a class="btn" href="#/settings">Загрузить</a></div>` : ""}
-  <div class="menu-section"><h2>Изучение</h2><div class="tiles">
-    ${tile("#/map", "🗺️", "Карта Казахстана", "17 областей и 3 города, слои достопримечательностей")}
-    ${tile("#/reference", "📖", "Справочник", "Поиск объектов по названию, теме и региону")}
+  ${photos.have < photos.total ? `<div class="notice">📷 <span class="grow">${t("menu.photos", { have: photos.have, total: photos.total })}</span>
+    <a class="btn" href="#/settings">${t("btn.download")}</a></div>` : ""}
+  <div class="menu-section"><h2>${t("menu.learn")}</h2><div class="tiles">
+    ${tile("#/map", "🗺️", "tile.map")}
+    ${tile("#/reference", "📖", "tile.reference")}
   </div></div>
-  <div class="menu-section"><h2>Викторины</h2><div class="tiles">
-    ${tile("#", "🎲", "Всё вперемешку", "Вопросы всех тем, чаще — по вашим слабым регионам", false, 'data-mode="mixed"')}
-    ${tile("#", "📚", "Викторина по теме", "Природа, история, культура, экономика…", false, 'data-mode="category"')}
-    ${tile("#", "📍", "Найди на карте", "Щёлкните нужный регион", false, 'data-mode="map"')}
-    ${tile("#", "📷", "Угадай по фото и описанию", "Что это за место и где оно?", false, 'data-mode="photo"')}
+  <div class="menu-section"><h2>${t("menu.quizzes")}</h2><div class="tiles">
+    ${tile("#", "🎲", "tile.mixed", false, 'data-mode="mixed"')}
+    ${tile("#", "📚", "tile.category", false, 'data-mode="category"')}
+    ${tile("#", "📍", "tile.map_quiz", false, 'data-mode="map"')}
+    ${tile("#", "📷", "tile.photo", false, 'data-mode="photo"')}
   </div></div>
-  <div class="menu-section"><h2>Соревнование</h2><div class="tiles">
-    ${tile("#", "⏱️", "На время", "Сколько верных ответов успеете за 1–5 минут?", true, 'data-mode="timed"')}
-    ${tile("#", "⚔️", "Дуэль", "Два игрока за одним компьютером", true, 'data-mode="duel"')}
-    ${tile("#", "📅", "Ежедневный челлендж", "Одинаковые 15 вопросов для всех сегодня", true, 'data-mode="daily"')}
-    ${tile("#", "🔁", "Работа над ошибками", "Только регионы, где были ошибки", true, 'data-mode="review"')}
-    ${tile("#/stats", "📊", "Статистика", "Прогресс, рейтинг, достижения", true)}
+  <div class="menu-section"><h2>${t("menu.compete")}</h2><div class="tiles">
+    ${tile("#", "⏱️", "tile.timed", true, 'data-mode="timed"')}
+    ${tile("#", "⚔️", "tile.duel", true, 'data-mode="duel"')}
+    ${tile("#", "📅", "tile.daily", true, 'data-mode="daily"')}
+    ${tile("#", "🔁", "tile.review", true, 'data-mode="review"')}
+    ${tile("#/stats", "📊", "tile.stats", true)}
   </div></div>`;
   app.querySelectorAll("[data-mode]").forEach(el => el.onclick = e => { e.preventDefault(); chooseGame(el.dataset.mode); });
   renderInstall();
@@ -252,9 +247,9 @@ async function viewMenu() {
 
 // ---------- выбор параметров перед игрой ----------
 // Оставшееся время: «4:59» для минут, «45 с» под конец
-const clock = sec => { const t = Math.max(0, Math.ceil(sec)); return t >= 60 ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}` : `${t} с`; };
-const fmtMinutes = m => m ? `${m} мин` : "Без ограничения";
-const fmtSeconds = sec => sec % 60 ? `${sec} с` : `${sec / 60} мин`;
+const clock = sec => { const s = Math.max(0, Math.ceil(sec)); return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s} ${t("unit.sec")}`; };
+const fmtMinutes = m => m ? `${m} ${t("unit.min")}` : t("time.unlimited");
+const fmtSeconds = sec => sec % 60 ? `${sec} ${t("unit.sec")}` : `${sec / 60} ${t("unit.min")}`;
 
 // Группа «таблеток» с одним выбранным вариантом (обычные радиокнопки — работают с клавиатуры)
 function chips(name, values, current, label) {
@@ -266,35 +261,33 @@ const chosen = name => +document.querySelector(`#modalBody input[name="${name}"]
 async function chooseGame(mode) {
   if (mode === "daily") return startGame("daily");         // одинаковые 15 вопросов для всех
   const st = state.boot.settings, ch = st.choices;
-  const titles = { mixed: "Всё вперемешку", category: "Викторина по теме", map: "Найди на карте",
-    photo: "Угадай по фото и описанию", timed: "На время", duel: "Дуэль", review: "Работа над ошибками" };
   let body = "";
   if (mode === "category") {
     const cats = Object.entries(state.boot.categories);
-    body += `<h3 class="setup-h">Тема</h3>${chips("cat", cats.map(([k]) => k), state.lastCategory || cats[0][0], k => state.boot.categories[k])}`;
+    body += `<h3 class="setup-h">${t("setup.topic")}</h3>${chips("cat", cats.map(([k]) => k), state.lastCategory || cats[0][0], k => state.boot.categories[k])}`;
   }
   if (mode === "duel") {
     body += `<form id="duelForm" class="grid-2" autocomplete="off" onsubmit="return false">
-      <label>Игрок 1<input class="input" id="p1" style="width:100%" maxlength="40" value="${esc(state.boot.player)}"></label>
-      <label>Игрок 2<input class="input" id="p2" style="width:100%" maxlength="40" placeholder="Имя соперника"></label></form>`;
+      <label>${t("setup.player", { n: 1 })}<input class="input" id="p1" style="width:100%" maxlength="40" value="${esc(state.boot.player)}"></label>
+      <label>${t("setup.player", { n: 2 })}<input class="input" id="p2" style="width:100%" maxlength="40" placeholder="${t("setup.rival")}"></label></form>`;
   }
   if (mode === "timed") {
-    body += `<h3 class="setup-h">Сколько времени</h3>${chips("sec", ch.timed_seconds, st.timed_seconds, fmtSeconds)}
-      <p class="muted small">Вопросы идут без остановки, пока не закончится время.</p>`;
+    body += `<h3 class="setup-h">${t("setup.how_long")}</h3>${chips("sec", ch.timed_seconds, st.timed_seconds, fmtSeconds)}
+      <p class="muted small">${t("setup.timed_note")}</p>`;
   } else {
-    body += `<h3 class="setup-h">Сколько вопросов</h3>${chips("count", ch.quiz_length, st.quiz_length, v => v)}
-      <h3 class="setup-h">Время на всю игру</h3>${chips("min", ch.time_limit, st.time_limit, fmtMinutes)}`;
-    if (mode === "duel") body += `<p class="muted small">Вопросы делятся поровну, ход переходит по очереди.</p>`;
-    if (mode === "review") body += `<p class="muted small">Если ошибок меньше, вопросов будет столько, сколько найдётся.</p>`;
+    body += `<h3 class="setup-h">${t("setup.how_many")}</h3>${chips("count", ch.quiz_length, st.quiz_length, v => v)}
+      <h3 class="setup-h">${t("setup.time")}</h3>${chips("min", ch.time_limit, st.time_limit, fmtMinutes)}`;
+    if (mode === "duel") body += `<p class="muted small">${t("setup.duel_note")}</p>`;
+    if (mode === "review") body += `<p class="muted small">${t("setup.review_note")}</p>`;
   }
   const extraCount = state.boot.counts.extra;
   if (extraCount && mode !== "duel") {
-    body += `<h3 class="setup-h">Какие места</h3>${chips("ext", [0, 1], state.lastExt || 0,
-      v => v ? "Все места Казахстана" : "Основные объекты")}
-      <p class="muted small">«Все места» добавляют ${fmtNum(extraCount)} озёр, гор, рек, городов и памятников — это сложнее.</p>`;
+    body += `<h3 class="setup-h">${t("setup.places")}</h3>${chips("ext", [0, 1], state.lastExt || 0,
+      v => v ? t("scope.all") : t("scope.main"))}
+      <p class="muted small">${t("setup.ext_note", { n: fmtNum(extraCount) })}</p>`;
   }
-  const res = await modal(titles[mode] || "Новая игра", `<div class="setup">${body}</div>`,
-    [{ text: "Отмена", value: null }, { text: "Начать", primary: true, value: "go" }]);
+  const res = await modal(state.boot.modes[mode] || t("setup.new_game"), `<div class="setup">${body}</div>`,
+    [{ text: t("btn.cancel"), value: null }, { text: t("btn.start"), primary: true, value: "go" }]);
   if (res !== "go") return;
   const opts = mode === "timed" ? { seconds: chosen("sec") } : { count: chosen("count"), minutes: chosen("min") };
   if (document.querySelector('#modalBody input[name="ext"]')) { opts.extended = chosen("ext") === 1; state.lastExt = +opts.extended; }
@@ -312,8 +305,8 @@ async function startGame(mode, category = null, players = null, opts = {}) {
     state.lastOpts = opts;
     location.hash = "#/quiz";
   } catch (e) {
-    if (mode === "duel" && e.status === 400) { await modal("Дуэль", `<p class="error-text">${esc(e.message)}</p>`); return chooseGame("duel"); }
-    modal("Нельзя начать игру", `<p>${esc(e.message)}</p>`);
+    if (mode === "duel" && e.status === 400) { await modal(state.boot.modes.duel, `<p class="error-text">${esc(e.message)}</p>`); return chooseGame("duel"); }
+    modal(t("err.start"), `<p>${esc(e.message)}</p>`);
   }
 }
 
@@ -335,9 +328,9 @@ function createMap(container, opts) {
   const labels = opts.labels ? m.regions.map(r => r.city
     ? `<text class="map-label city" x="${r.center[0] + 8}" y="${r.center[1]}">${esc(r.name)}</text>`
     : `<text class="map-label" x="${r.label[0]}" y="${r.label[1]}">${esc(r.short)}</text>`).join("") : "";
-  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Карта Казахстана">
+  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t("map.title")}">
       ${pinDefs()}<g class="regions">${regions}</g><g class="cities">${cities}</g><g class="labels">${labels}</g><g class="places"></g></svg>
-    <div class="map-controls"><button title="Приблизить" data-z="1.4">+</button><button title="Отдалить" data-z="0.7">−</button><button title="Исходный вид" data-z="0">⟲</button></div>
+    <div class="map-controls"><button title="${t("map.zoom_in")}" data-z="1.4">+</button><button title="${t("map.zoom_out")}" data-z="0.7">−</button><button title="${t("map.reset")}" data-z="0">⟲</button></div>
     <div class="map-hint" hidden></div><div class="map-attr">${esc(m.attribution)}</div>`;
   container.appendChild(wrap);
   const svg = wrap.querySelector("svg"), hint = wrap.querySelector(".map-hint");
@@ -465,7 +458,9 @@ async function layerPlaces(layer, category = "") {
   const rows = await api(`/api/map/layer?layer=${layer}&category=${category}`);
   return rows.map(([id, x, y, cat, name, region_id]) => ({ id, x, y, category: cat, name, region_id }));
 }
-const fmtNum = v => Number(v).toLocaleString("ru-RU");
+const fmtNum = v => Number(v).toLocaleString("ru-RU");      // 9 516 — так пишут числа и по-русски, и по-казахски
+// На казахском главным показываем казахское название, русское — под ним
+const names = (ru, kk) => lang.get() === "kk" && kk ? [kk, ru] : [ru, kk];
 
 // ---------- карточки ----------
 function photoBlock(p) {
@@ -473,29 +468,30 @@ function photoBlock(p) {
   if (src) {
     const c = p.credit;
     // Если фото не скачано и нет интернета — вместо картинки появится подсказка
-    const fallback = "this.outerHTML='<div class=\\'photo-empty\\'>📷 Нет интернета — загрузите фото заранее: «Настройки» → «Загрузить фото»</div>'";
+    const fallback = `this.outerHTML='<div class=\\'photo-empty\\'>📷 ${t("photo.offline")}</div>'`;
     return `<img class="photo" src="${src}" alt="${esc(p.name)}" onerror="${fallback}">
-      ${c ? `<div class="credit">Фото: ${esc(c.author || "автор не указан")} · ${esc(c.license)} · <a href="${esc(c.source)}" target="_blank" rel="noopener">Wikimedia Commons</a></div>` : ""}`;
+      ${c ? `<div class="credit">${t("photo.credit")}: ${esc(c.author || t("photo.no_author"))} · ${esc(c.license)} · <a href="${esc(c.source)}" target="_blank" rel="noopener">Wikimedia Commons</a></div>` : ""}`;
   }
-  return `<div class="photo-empty">${p.credit ? "📷 Фото ещё не загружено — «Настройки» → «Загрузить фото»" : "Для этого объекта фото пока нет"}</div>`;
+  return `<div class="photo-empty">${p.credit ? "📷 " + t("photo.not_loaded") : t("photo.none")}</div>`;
 }
 
 async function renderRegionCard(el, id, onPlace) {
   const r = await api("/api/region?id=" + encodeURIComponent(id));
+  const [title, subtitle] = names(r.name, r.name_kk), [center, center2] = names(r.center, r.center_kk);
   el.innerHTML = `<div class="region-head">
-      <div><div style="font-size:13px" class="muted">${esc(r.type)}</div><h2 style="margin:4px 0">${esc(r.name)}</h2>
-      <div class="kk">${esc(r.name_kk)}</div></div></div>
+      <div><div style="font-size:13px" class="muted">${esc(r.type)}</div><h2 style="margin:4px 0">${esc(title)}</h2>
+      <div class="kk">${esc(subtitle)}</div></div></div>
     <div class="body">
-      <div class="facts"><div>Центр<b>${esc(r.center)}</b>${r.center_kk && r.center_kk !== r.center ? `<span class="muted">${esc(r.center_kk)}</span>` : ""}</div>
-        <div>Площадь<b>~${r.area} тыс. км²</b></div></div>
+      <div class="facts"><div>${t("card.center")}<b>${esc(center)}</b>${center2 && center2 !== center ? `<span class="muted">${esc(center2)}</span>` : ""}</div>
+        <div>${t("card.area")}<b>~${r.area} ${t("unit.k_km2")}</b></div></div>
       <p>${esc(r.description)}</p>
-      <h3>Природа</h3><p>${esc(r.nature)}</p>
-      <h3>Экономика</h3><p>${esc(r.economy)}</p>
-      <h3>Объекты (${r.places.length})</h3>
+      <h3>${t("card.nature")}</h3><p>${esc(r.nature)}</p>
+      <h3>${t("card.economy")}</h3><p>${esc(r.economy)}</p>
+      <h3>${t("card.objects", { n: r.places.length })}</h3>
       <ul>${r.places.map(p => `<li><span class="dot" style="background:${CAT_COLORS[p.category]}"></span><button data-place="${p.id}">${esc(p.name)}</button>${p.has_photo ? "📷" : ""}</li>`).join("")}</ul>
-      ${r.extra_total ? `<h3>Ещё мест в расширенной базе: ${fmtNum(r.extra_total)}</h3>
+      ${r.extra_total ? `<h3>${t("card.extra", { n: fmtNum(r.extra_total) })}</h3>
         <p class="small muted">${r.extra_kinds.map(([k, n]) => `${esc(k)}: ${n}`).join(", ")}</p>
-        <a class="btn" href="#/reference?scope=all&region=${r.id}">Открыть в справочнике</a>` : ""}
+        <a class="btn" href="#/reference?scope=all&region=${r.id}">${t("card.open_ref")}</a>` : ""}
     </div>`;
   el.querySelectorAll("button[data-place]").forEach(b => b.onclick = () => onPlace(b.dataset.place));
   return r;
@@ -503,25 +499,26 @@ async function renderRegionCard(el, id, onPlace) {
 
 function placeFacts(p) {
   const f = p.facts || {}, rows = [];
-  if (f.elevation_m) rows.push(["Высота", `${fmtNum(f.elevation_m)} м`]);
-  if (f.area_km2) rows.push(["Площадь", `${fmtNum(f.area_km2)} км²`]);
-  if (f.length_km) rows.push(["Длина", `${fmtNum(f.length_km)} км`]);
-  if (f.population) rows.push(["Население", `${fmtNum(f.population)} чел.`]);
+  if (f.elevation_m) rows.push([t("card.elevation"), `${fmtNum(f.elevation_m)} ${t("unit.m")}`]);
+  if (f.area_km2) rows.push([t("card.area"), `${fmtNum(f.area_km2)} ${t("unit.km2")}`]);
+  if (f.length_km) rows.push([t("card.length"), `${fmtNum(f.length_km)} ${t("unit.km")}`]);
+  if (f.population) rows.push([t("card.population"), `${fmtNum(f.population)} ${t("unit.people")}`]);
   return rows.length ? `<div class="facts">${rows.map(([k, v]) => `<div>${k}<b>${v}</b></div>`).join("")}</div>` : "";
 }
 
 async function renderPlaceCard(el, id, onRegion) {
   const p = await api("/api/place?id=" + encodeURIComponent(id));
+  const [title, subtitle] = names(p.name, p.name_kk);
   el.innerHTML = `${photoBlock(p)}<div class="body">
     <div class="row" style="gap:6px;margin-bottom:6px"><span class="badge" style="background:${CAT_COLORS[p.category]};color:#fff">${esc(p.category_label)}</span>
-      <span class="badge">${esc(p.kind)}</span>${p.unesco ? `<span class="badge gold">ЮНЕСКО</span>` : ""}</div>
-    <h2>${esc(p.name)}</h2>${p.name_kk && p.name_kk !== p.name ? `<div class="kk">${esc(p.name_kk)}</div>` : ""}
-    <p class="muted">📍 ${onRegion ? `<a href="#" id="toRegion">${esc(p.region_name)}</a>` : esc(p.region_name)} · ${p.lat.toFixed(2)}° с. ш., ${p.lon.toFixed(2)}° в. д.</p>
+      <span class="badge">${esc(p.kind)}</span>${p.unesco ? `<span class="badge gold">${t("card.unesco")}</span>` : ""}</div>
+    <h2>${esc(title)}</h2>${subtitle && subtitle !== title ? `<div class="kk">${esc(subtitle)}</div>` : ""}
+    <p class="muted">📍 ${onRegion ? `<a href="#" id="toRegion">${esc(p.region_name)}</a>` : esc(p.region_name)} · ${p.lat.toFixed(2)}° ${t("card.lat")}, ${p.lon.toFixed(2)}° ${t("card.lon")}</p>
     ${placeFacts(p)}
     <p>${esc(p.description || (p.summary ? p.summary[0].toUpperCase() + p.summary.slice(1) + "." : ""))}</p>
-    ${p.source === "wikidata" ? `<p class="small muted source-note">Из расширенной базы мест.
-      ${p.description ? `Текст: <a href="${p.wiki_url}" target="_blank" rel="noopener">Википедия</a> (CC BY-SA 4.0).` : ""}
-      Данные: <a href="${p.wikidata_url}" target="_blank" rel="noopener">Wikidata</a>.</p>` : ""}</div>`;
+    ${p.source === "wikidata" ? `<p class="small muted source-note">${t("card.from_extra")}
+      ${p.description ? `${t("card.text")}: <a href="${p.wiki_url}" target="_blank" rel="noopener">${t("card.wikipedia")}</a> (CC BY-SA 4.0).` : ""}
+      ${t("card.data")}: <a href="${p.wikidata_url}" target="_blank" rel="noopener">Wikidata</a>.</p>` : ""}</div>`;
   const link = el.querySelector("#toRegion");
   if (link) link.onclick = e => { e.preventDefault(); onRegion(p.region_id); };
   return p;
@@ -531,24 +528,24 @@ async function renderPlaceCard(el, id, onRegion) {
 async function viewMap() {
   await loadMap();
   const cats = state.boot.categories;
-  app.innerHTML = `<div class="page-head"><div><h1>Карта Казахстана</h1>
-      <p class="muted">Нажмите на регион или точку. <span class="mouse-only">Колесо мыши — масштаб, перетаскивание — сдвиг.</span><span class="touch-only">Двумя пальцами — масштаб, одним — сдвиг.</span></p></div></div>
+  app.innerHTML = `<div class="page-head"><div><h1>${t("map.title")}</h1>
+      <p class="muted">${t("map.hint")} <span class="mouse-only">${t("map.hint_mouse")}</span><span class="touch-only">${t("map.hint_touch")}</span></p></div></div>
     <div class="map-toolbar">
-      <select class="input" id="layer" aria-label="Слой объектов">
-        <optgroup label="Основная база"><option value="main:">Все объекты (${state.boot.counts.places})</option>
+      <select class="input" id="layer" aria-label="${t("map.layer")}">
+        <optgroup label="${t("scope.main_base")}"><option value="main:">${t("map.all_objects")} (${state.boot.counts.places})</option>
         ${Object.entries(cats).filter(([k]) => k !== "geography").map(([k, v]) => `<option value="main:${k}">${esc(v)}</option>`).join("")}</optgroup>
-        ${state.boot.counts.all > state.boot.counts.places ? `<optgroup label="Все места Казахстана">
-          <option value="extra:">Достопримечательности и природа (${fmtNum(state.boot.counts.extra_by_group.notable)})</option>
+        ${state.boot.counts.all > state.boot.counts.places ? `<optgroup label="${t("scope.all")}">
+          <option value="extra:">${t("map.notable")} (${fmtNum(state.boot.counts.extra_by_group.notable)})</option>
           ${Object.entries(cats).filter(([k]) => k !== "geography").map(([k, v]) => `<option value="extra:${k}">${esc(v)}</option>`).join("")}
-          <option value="towns:">Города и посёлки (${fmtNum(state.boot.counts.extra_by_group.town)})</option>
-          <option value="districts:">Районы (${fmtNum(state.boot.counts.extra_by_group.district)})</option>
-          <option value="villages:">Сёла (${fmtNum(state.boot.counts.extra_by_group.village)})</option></optgroup>` : ""}
-        <option value="none:">Скрыть объекты</option></select>
+          <option value="towns:">${t("map.towns")} (${fmtNum(state.boot.counts.extra_by_group.town)})</option>
+          <option value="districts:">${t("map.districts")} (${fmtNum(state.boot.counts.extra_by_group.district)})</option>
+          <option value="villages:">${t("map.villages")} (${fmtNum(state.boot.counts.extra_by_group.village)})</option></optgroup>` : ""}
+        <option value="none:">${t("map.hide")}</option></select>
       <div class="legend">${Object.entries(cats).filter(([k]) => k !== "geography").map(([k, v]) => `<span>${pinIcon(k)}${esc(v)}</span>`).join("")}</div>
     </div>
     <div class="map-layout"><div id="mapBox"></div><aside class="card info" id="info">
-      <div class="body"><h2>Выберите регион</h2><p class="muted">Нажмите на область, город (жёлтая точка) или достопримечательность на карте.</p>
-      <p class="muted small">Изучено регионов: <b id="viewedCount">…</b> из ${state.boot.counts.regions}</p></div></aside></div>`;
+      <div class="body"><h2>${t("map.choose")}</h2><p class="muted">${t("map.choose_text")}</p>
+      <p class="muted small">${t("map.viewed", { n: `<b id="viewedCount">…</b>`, total: state.boot.counts.regions })}</p></div></aside></div>`;
   const info = document.getElementById("info");
   const openPlace = async id => {
     map.select(map.item(id)?.region_id); map.activePlace(id);
@@ -579,16 +576,16 @@ async function viewReference() {
   const b = state.boot;
   const params = new URLSearchParams(location.hash.split("?")[1] || "");
   const hasExtra = b.counts.all > b.counts.places;
-  app.innerHTML = `<div class="page-head"><div><h1>Справочник</h1><p class="muted">${b.counts.places} объектов в основной базе${hasExtra ? `, ${fmtNum(b.counts.all)} мест вместе с расширенной базой` : ""}</p></div></div>
+  app.innerHTML = `<div class="page-head"><div><h1>${t("nav.reference")}</h1><p class="muted">${t("ref.count", { n: b.counts.places })}${hasExtra ? ", " + t("ref.count_all", { n: fmtNum(b.counts.all) }) : ""}</p></div></div>
     <div class="row" style="margin-bottom:16px">
-      <input class="input grow" id="q" placeholder="Поиск: озеро, мавзолей, Тараз…" maxlength="60" aria-label="Поиск">
-      ${hasExtra ? `<select class="input" id="scope" aria-label="Где искать"><option value="main">Основная база</option><option value="all">Все места Казахстана</option></select>` : ""}
-      <select class="input" id="cat"><option value="">Все темы</option>${Object.entries(b.categories).filter(([k]) => k !== "geography").map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
-      <select class="input" id="reg"><option value="">Все регионы</option>${[...b.regions].sort((a, c) => a.name.localeCompare(c.name, "ru")).map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}</select>
-      <button class="btn" id="reset">Сбросить</button>
+      <input class="input grow" id="q" placeholder="${t("ref.search")}" maxlength="60" aria-label="${t("ref.search_aria")}">
+      ${hasExtra ? `<select class="input" id="scope" aria-label="${t("ref.where")}"><option value="main">${t("scope.main_base")}</option><option value="all">${t("scope.all")}</option></select>` : ""}
+      <select class="input" id="cat"><option value="">${t("ref.all_topics")}</option>${Object.entries(b.categories).filter(([k]) => k !== "geography").map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
+      <select class="input" id="reg"><option value="">${t("ref.all_regions")}</option>${[...b.regions].sort((a, c) => a.name.localeCompare(c.name, "ru")).map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}</select>
+      <button class="btn" id="reset">${t("btn.reset")}</button>
     </div>
     <div class="ref-layout"><div><p class="muted small" id="count"></p><div class="ref-list" id="list"></div></div>
-      <aside class="card info" id="info"><div class="body"><h2>Выберите объект</h2><p class="muted">Карточка появится здесь.</p></div></aside></div>`;
+      <aside class="card info" id="info"><div class="body"><h2>${t("ref.choose")}</h2><p class="muted">${t("ref.choose_text")}</p></div></aside></div>`;
   const list = document.getElementById("list"), info = document.getElementById("info");
   let timer = null, seq = 0;
   const refresh = async () => {
@@ -600,10 +597,10 @@ async function viewReference() {
     // ответ на старый запрос (например, поиск по всем местам дольше) не должен затирать новый
     if (my !== seq || !document.getElementById("count")) return;
     document.getElementById("count").textContent = !total ? "" : total > items.length
-      ? `Найдено: ${fmtNum(total)}, показаны первые ${items.length} — уточните запрос` : `Найдено: ${total}`;
+      ? t("ref.found_many", { n: fmtNum(total), shown: items.length }) : t("ref.found", { n: total });
     list.innerHTML = items.length ? items.map(p => `<button class="ref-item" data-id="${p.id}"><b>${esc(p.name)}</b>
       <span class="small muted"><span class="dot" style="background:${CAT_COLORS[p.category]}"></span>${esc(p.source === "main" ? p.category_label : p.kind)} · ${esc(b.regions.find(r => r.id === p.region_id).name)} ${p.has_photo ? "📷" : ""}</span></button>`).join("")
-      : `<div class="empty">Ничего не найдено — измените запрос или фильтры.</div>`;
+      : `<div class="empty">${t("ref.nothing")}</div>`;
     list.querySelectorAll(".ref-item").forEach(el => el.onclick = () => {
       list.querySelectorAll(".ref-item").forEach(x => x.classList.toggle("active", x === el));
       renderPlaceCard(info, el.dataset.id);
@@ -624,7 +621,7 @@ async function viewReference() {
 /** Кольцо таймера: доля оставшегося времени, текст «4:59», красное в последние 10 секунд. */
 function timerRing(left, total) {
   const r = 20, c = 2 * Math.PI * r, part = total ? Math.max(0, Math.min(1, left / total)) : 1;
-  return `<div class="hud-timer ${left <= 10 ? "low" : ""}" id="timer" role="timer" aria-label="Осталось ${clock(left)}">
+  return `<div class="hud-timer ${left <= 10 ? "low" : ""}" id="timer" role="timer" aria-label="${t("hud.left", { time: clock(left) })}">
     <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="${r}" class="track"/>
       <circle cx="24" cy="24" r="${r}" class="arc" id="timerArc" stroke-dasharray="${c * part} ${c}" transform="rotate(-90 24 24)"/></svg>
     <span id="timerText">${clock(left)}</span></div>`;
@@ -635,7 +632,7 @@ function updateTimer(left, total) {
   document.getElementById("timerArc").setAttribute("stroke-dasharray", `${c * part} ${c}`);
   document.getElementById("timerText").textContent = clock(left);
   el.classList.toggle("low", left <= 10);
-  el.setAttribute("aria-label", `Осталось ${clock(left)}`);
+  el.setAttribute("aria-label", t("hud.left", { time: clock(left) }));
 }
 
 /** Полоса прогресса: отрезок на каждый вопрос — зелёный (верно), красный (ошибка), текущий подсвечен. */
@@ -650,25 +647,25 @@ function hudTrack(g) {
     cells.push(`<i class="${cls}"></i>`);
   }
   return `<div class="hud-track" role="progressbar" aria-valuemin="0" aria-valuemax="${g.total}" aria-valuenow="${marks.length}"
-    aria-label="Отвечено ${marks.length} из ${g.total}">${cells.join("")}</div>`;
+    aria-label="${t("hud.answered", { n: marks.length, total: g.total })}">${cells.join("")}</div>`;
 }
 
 /** Верхняя панель игры. Для дуэли — счёт обоих игроков, иначе баллы и серия. */
 function hudHtml(g) {
   const me = g.players[0];
-  const count = g.total ? `<b>${Math.min(g.number, g.total)}</b><span>/${g.total}</span>` : `<b>${g.number}</b><span> вопрос</span>`;
+  const count = g.total ? `<b>${Math.min(g.number, g.total)}</b><span>/${g.total}</span>` : `<b>${g.number}</b><span> ${t("hud.question")}</span>`;
   const players = g.players.length > 1
     ? `<div class="hud-duel">${g.players.map(p => `<div class="hud-player ${p.name === g.turn ? "turn" : ""}">
         <span>${p.name === g.turn ? "▶ " : ""}${esc(p.name)}</span><b>${p.score}</b></div>`).join("")}</div>`
-    : `<div class="hud-score"><span class="hud-label">Баллы</span><b id="hudScore">${me.score}</b><span id="hudFloat"></span></div>
-       <div class="hud-streak ${me.streak >= 3 ? "hot" : ""}" title="Бонус начисляется с 3-го верного ответа подряд">
-         <span class="flame" aria-hidden="true">🔥</span><div><b>${me.streak}</b> подряд
-         <small>${me.bonus_next ? `следующий +${me.bonus_next} бонус` : me.streak ? `ещё ${3 - me.streak} до бонуса` : "серия"}</small></div></div>`;
+    : `<div class="hud-score"><span class="hud-label">${t("hud.points")}</span><b id="hudScore">${me.score}</b><span id="hudFloat"></span></div>
+       <div class="hud-streak ${me.streak >= 3 ? "hot" : ""}" title="${t("hud.bonus_hint")}">
+         <span class="flame" aria-hidden="true">🔥</span><div><b>${me.streak}</b> ${t("hud.in_row")}
+         <small>${me.bonus_next ? t("hud.next_bonus", { n: me.bonus_next }) : me.streak ? t("hud.to_bonus", { n: 3 - me.streak }) : t("hud.streak")}</small></div></div>`;
   return `<div class="hud-row">
       <div class="hud-count"><span class="hud-label">${esc(g.mode_name)}</span><div>${count}</div></div>
       ${players}
       ${g.time_left !== null ? timerRing(g.time_left, g.time_limit) : ""}
-      <button class="btn hud-stop" id="stop" title="Завершить игру" aria-label="Завершить игру"><span class="mouse-wide">Завершить</span><span class="icon-only" aria-hidden="true">✕</span></button>
+      <button class="btn hud-stop" id="stop" title="${t("hud.stop_title")}" aria-label="${t("hud.stop_title")}"><span class="mouse-wide">${t("hud.stop")}</span><span class="icon-only" aria-hidden="true">✕</span></button>
     </div>${hudTrack(g)}`;
 }
 
@@ -682,11 +679,11 @@ window.addEventListener("resize", syncTopbar);
 /** Подсказка нейросети в карточке вопроса. */
 function aiChip(ai) {
   if (!ai) return "";
-  if (!ai.ready) return `<span class="ai-chip learning" title="Нейросеть начнёт подсказывать, когда изучит ${ai.need} ответов">
-      <span aria-hidden="true">🧠</span> Нейросеть учится: ${Math.min(ai.learned, ai.need)} из ${ai.need} ответов</span>`;
+  if (!ai.ready) return `<span class="ai-chip learning" title="${t("ai.learning_hint", { n: ai.need })}">
+      <span aria-hidden="true">🧠</span> ${t("ai.learning", { n: Math.min(ai.learned, ai.need), total: ai.need })}</span>`;
   const p = Math.round(ai.chance * 100), level = p >= 75 ? "easy" : p >= 45 ? "mid" : "hard";
-  return `<span class="ai-chip ${level}" title="Прогноз нейросети по вашим прошлым ответам: насколько вероятно, что вы ответите верно">
-      <span aria-hidden="true">🧠</span> Шанс верного ответа <b>${p}%</b><i class="ai-bar"><i style="width:${p}%"></i></i></span>`;
+  return `<span class="ai-chip ${level}" title="${t("ai.chance_hint")}">
+      <span aria-hidden="true">🧠</span> ${t("ai.chance")} <b>${p}%</b><i class="ai-bar"><i style="width:${p}%"></i></i></span>`;
 }
 
 // ---------- викторина ----------
@@ -701,13 +698,13 @@ async function viewQuiz() {
     try {
       state.result = await api("/api/game/finish", { game_id: state.game.game_id });
       location.hash = "#/results";
-    } catch (e) { modal("Ошибка", `<p>${esc(e.message)}</p>`); }
+    } catch (e) { modal(t("err.title"), `<p>${esc(e.message)}</p>`); }
   };
   leaveHook = () => { clearInterval(tick); document.removeEventListener("keydown", onKey); };
 
   const bindStop = () => {
     document.getElementById("stop").onclick = async () => {
-      if (await confirmBox("Завершить игру?", "Результат по отвеченным вопросам будет сохранён.", "Завершить")) finish();
+      if (await confirmBox(t("quiz.stop_q"), t("quiz.stop_text"), t("hud.stop"))) finish();
     };
   };
 
@@ -719,10 +716,10 @@ async function viewQuiz() {
     app.innerHTML = `<div class="hud" id="hud">${hudHtml(g)}</div>
       <div class="card question">
         <div class="meta"><span><span class="dot" style="background:${CAT_COLORS[q.category]}"></span>${esc(q.category_label)}</span>
-          <span class="stars" title="Сложность ${q.difficulty} из 3: ${[10, 15, 20][q.difficulty - 1]} баллов">${"★".repeat(q.difficulty)}${"☆".repeat(3 - q.difficulty)}</span>
+          <span class="stars" title="${t("quiz.difficulty", { n: q.difficulty, points: [10, 15, 20][q.difficulty - 1] })}">${"★".repeat(q.difficulty)}${"☆".repeat(3 - q.difficulty)}</span>
           ${aiChip(q.ai)}</div>
         <div class="text">${esc(q.text)}</div>
-        ${q.image ? `<img class="qphoto" src="${q.image}" alt="Фотография для задания"><div class="qcredit">${esc(q.credit || "")}</div>` : ""}
+        ${q.image ? `<img class="qphoto" src="${q.image}" alt="${t("quiz.photo_alt")}"><div class="qcredit">${esc(q.credit || "")}</div>` : ""}
         <div id="answerArea"></div>
         <div id="feedback"></div>
       </div>`;
@@ -730,7 +727,7 @@ async function viewQuiz() {
     const area = document.getElementById("answerArea");
     if (q.kind === "map") {
       const ctl = createMap(area, { labels: false, onRegion: id => submit(id, { map: ctl }) });
-      area.insertAdjacentHTML("beforeend", `<p class="muted small" style="margin-top:8px">Щёлкните по региону на карте. Подписи скрыты.</p>`);
+      area.insertAdjacentHTML("beforeend", `<p class="muted small" style="margin-top:8px">${t("quiz.map_hint")}</p>`);
     } else {
       area.innerHTML = `<div class="options">${q.options.map((o, i) =>
         `<button class="option" data-value="${esc(o)}"><span class="key">${i + 1}</span><span>${esc(o)}</span></button>`).join("")}</div>`;
@@ -766,12 +763,12 @@ async function viewQuiz() {
     }
     const last = res.state.finished;
     const fb = document.getElementById("feedback");
-    const exp = res.expected === null ? "" : `<p class="ai-note"><span aria-hidden="true">🧠</span> Нейросеть ожидала ${Math.round(res.expected * 100)}% —
-      ${res.correct === (res.expected >= 0.5) ? "прогноз совпал" : res.correct ? "вы справились лучше прогноза" : "этот вопрос оказался труднее, чем она думала"}.</p>`;
+    const exp = res.expected === null ? "" : `<p class="ai-note"><span aria-hidden="true">🧠</span> ${t("ai.expected", { p: Math.round(res.expected * 100) })} —
+      ${res.correct === (res.expected >= 0.5) ? t("ai.match") : res.correct ? t("ai.better") : t("ai.harder")}.</p>`;
     fb.innerHTML = `<div class="feedback ${res.correct ? "ok" : "bad"}"><div class="grow">
-        <b>${res.correct ? `✓ Верно! +${res.base_points}${res.bonus ? ` и +${res.bonus} за серию ${res.streak}` : ""}` : `✗ Неверно. Правильный ответ: ${esc(res.answer_text)}`}</b>
+        <b>${res.correct ? `✓ ${t("quiz.right")} +${res.base_points}${res.bonus ? " " + t("quiz.bonus", { n: res.bonus, streak: res.streak }) : ""}` : `✗ ${t("quiz.wrong")} ${esc(res.answer_text)}`}</b>
         <p>${esc(res.explanation)}</p>${exp}</div>
-        <button class="btn primary" id="next">${last ? "Результаты" : "Далее →"}</button></div>`;
+        <button class="btn primary" id="next">${last ? t("quiz.results") : t("quiz.next")}</button></div>`;
     document.getElementById("next").onclick = () => last ? finish() : render();
     if (state.game.mode === "timed" && !last) setTimeout(() => { if (location.hash === "#/quiz" && answered) render(); }, 900);
     else document.getElementById("next").focus();
@@ -806,10 +803,10 @@ function ring(value) {
     <text x="75" y="82" text-anchor="middle" font-size="28" font-weight="800" fill="var(--text)">${pct(value)}</text></svg>`;
 }
 function verdict(a) {
-  if (a >= .9) return "Превосходно! Вы отлично знаете Казахстан.";
-  if (a >= .7) return "Хороший результат! Ещё немного практики.";
-  if (a >= .4) return "Неплохо. Загляните в карту и справочник, чтобы подтянуть знания.";
-  return "Стоит повторить материал: откройте карту и режим «Работа над ошибками».";
+  if (a >= .9) return t("verdict.excellent");
+  if (a >= .7) return t("verdict.good");
+  if (a >= .4) return t("verdict.ok");
+  return t("verdict.weak");
 }
 async function viewResults() {
   const r = state.result;
@@ -818,22 +815,22 @@ async function viewResults() {
   const p = r.players[0], duel = r.players.length > 1;
   app.innerHTML = `<div class="card"><div class="result-hero">
       ${duel ? `<div style="font-size:64px;text-align:center">${r.winner ? "🏆" : "🤝"}</div>` : ring(p.accuracy)}
-      <div><div class="muted">${esc(r.mode_name)} · ${Math.round(r.duration)} с</div>
-        ${duel ? `<h1>${r.winner ? "Победитель: " + esc(r.winner) : "Ничья!"}</h1>
-          <table class="table" style="max-width:520px"><tr><th>Игрок</th><th>Баллы</th><th>Верно</th><th>Серия</th></tr>
+      <div><div class="muted">${esc(r.mode_name)} · ${Math.round(r.duration)} ${t("unit.sec")}</div>
+        ${duel ? `<h1>${r.winner ? t("res.winner", { name: esc(r.winner) }) : t("res.draw")}</h1>
+          <table class="table" style="max-width:520px"><tr><th>${t("col.player")}</th><th>${t("hud.points")}</th><th>${t("col.correct")}</th><th>${t("hud.streak")}</th></tr>
           ${[...r.players].sort((a, b) => b.score - a.score).map(x => `<tr><td>${esc(x.name)}</td><td><b>${x.score}</b></td><td>${x.correct}/${x.answered}</td><td>${x.best_streak}</td></tr>`).join("")}</table>`
-        : `<div class="score-big">${p.score} <span style="font-size:20px">баллов</span></div>
-          <p style="margin-top:8px">Верно ${p.correct} из ${p.answered} · лучшая серия ${p.best_streak}</p>
-          <p>${r.record ? `<span class="badge gold">🏆 Новый личный рекорд режима!</span>` : `<span class="muted">Ваш рекорд режима: ${Math.max(r.previous_best, p.score)}</span>`}</p>
+        : `<div class="score-big">${p.score} <span style="font-size:20px">${t("res.points")}</span></div>
+          <p style="margin-top:8px">${t("res.summary", { n: p.correct, total: p.answered, streak: p.best_streak })}</p>
+          <p>${r.record ? `<span class="badge gold">🏆 ${t("res.record")}</span>` : `<span class="muted">${t("res.your_record", { n: Math.max(r.previous_best, p.score) })}</span>`}</p>
           <p><b>${verdict(p.accuracy)}</b></p>`}
       </div></div>
-      <div class="row" style="margin-top:18px"><button class="btn primary" id="again">Играть ещё раз</button>
-        <a class="btn" href="#/stats">Статистика</a><a class="btn" href="#/menu">В меню</a></div></div>
-    ${r.achievements.length ? `<h2 style="margin-top:24px">Новые достижения</h2><div class="ach-list">${r.achievements.map(a =>
+      <div class="row" style="margin-top:18px"><button class="btn primary" id="again">${t("res.again")}</button>
+        <a class="btn" href="#/stats">${t("nav.stats")}</a><a class="btn" href="#/menu">${t("btn.menu")}</a></div></div>
+    ${r.achievements.length ? `<h2 style="margin-top:24px">${t("res.new_ach")}</h2><div class="ach-list">${r.achievements.map(a =>
       `<div class="ach"><span class="big">${a.icon}</span><div><b>${esc(a.title)}</b><small>${esc(a.description)}</small></div></div>`).join("")}</div>` : ""}
-    <h2 style="margin-top:24px">${r.mistakes.length ? `Разбор ошибок (${r.mistakes.length})` : "Ошибок нет 🎉"}</h2>
+    <h2 style="margin-top:24px">${r.mistakes.length ? t("res.mistakes", { n: r.mistakes.length }) : t("res.no_mistakes") + " 🎉"}</h2>
     ${r.mistakes.length ? `<div class="card" style="padding:6px 10px"><table class="table">
-      <tr>${duel ? "<th>Игрок</th>" : ""}<th>Вопрос</th><th>Ваш ответ</th><th>Правильно</th></tr>
+      <tr>${duel ? `<th>${t("col.player")}</th>` : ""}<th>${t("col.question")}</th><th>${t("col.given")}</th><th>${t("col.answer")}</th></tr>
       ${r.mistakes.map(m => `<tr>${duel ? `<td>${esc(m.player)}</td>` : ""}<td>${esc(m.question)}<div class="muted small">${esc(m.explanation)}</div></td>
         <td style="color:var(--bad)">${esc(m.given)}</td><td style="color:var(--ok)"><b>${esc(m.answer)}</b></td></tr>`).join("")}</table></div>` : ""}`;
   document.getElementById("again").onclick = () => startGame(r.mode, r.category, duel ? r.players.map(x => x.name) : null, state.lastOpts || {});
@@ -842,14 +839,14 @@ async function viewResults() {
 // ---------- статистика ----------
 function lineChart(points) {
   const W = 420, H = 190, L = 34, R = 10, T = 12, B = 26;
-  if (!points.length) return `<div class="empty">Пока нет данных — сыграйте викторину</div>`;
+  if (!points.length) return `<div class="empty">${t("stats.no_data")}</div>`;
   const step = points.length > 1 ? (W - L - R) / (points.length - 1) : 0;
   const xy = points.map((p, i) => [points.length > 1 ? L + i * step : (W + L - R) / 2, H - B - (H - T - B) * p.accuracy]);
   const grid = [0, .5, 1].map(v => { const y = H - B - (H - T - B) * v; return `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${v * 100}%</text>`; }).join("");
   const labels = points.map((p, i) => `<text x="${xy[i][0]}" y="${H - 8}" text-anchor="middle">${p.day.slice(8, 10)}.${p.day.slice(5, 7)}</text>`).join("");
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%">${grid}
     ${xy.length > 1 ? `<polyline fill="none" stroke="var(--sky)" stroke-width="2.5" points="${xy.map(p => p.join(",")).join(" ")}"/>` : ""}
-    ${xy.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4" fill="var(--sky-dark)"><title>${pct(points[i].accuracy)}, ответов: ${points[i].answers}</title></circle>`).join("")}${labels}</svg>`;
+    ${xy.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4" fill="var(--sky-dark)"><title>${pct(points[i].accuracy)}, ${t("stats.answers", { n: points[i].answers })}</title></circle>`).join("")}${labels}</svg>`;
 }
 
 // ---------- нейросеть: карта знаний ----------
@@ -859,35 +856,32 @@ function chanceColor(v) {
   if (v <= stops[0][0]) return `rgb(${stops[0][1]})`;
   for (let i = 1; i < stops.length; i++) {
     const [x1, c1] = stops[i - 1], [x2, c2] = stops[i];
-    if (v <= x2) { const t = (v - x1) / (x2 - x1); return `rgb(${c1.map((c, j) => Math.round(c + (c2[j] - c) * t))})`; }
+    if (v <= x2) { const k = (v - x1) / (x2 - x1); return `rgb(${c1.map((c, j) => Math.round(c + (c2[j] - c) * k))})`; }
   }
   return `rgb(${stops[2][1]})`;
 }
 function aiTab(ai) {
   const m = ai.metrics || {};
-  const hostBtn = state.boot.host.is_host ? `<button class="btn" id="retrain" ${ai.running ? "disabled" : ""}>${ai.running ? "Обучается…" : "Переобучить на всех ответах"}</button>` : "";
+  const hostBtn = state.boot.host.is_host ? `<button class="btn" id="retrain" ${ai.running ? "disabled" : ""}>${ai.running ? t("ai.training") : t("ai.retrain")}</button>` : "";
   if (!ai.ready) {
-    return `<div class="card ai-intro"><h2>🧠 Нейросеть ещё учится</h2>
-      <p>Она изучила ${ai.trained_on} из ${ai.need} ответов. Сыграйте ещё пару викторин — и она начнёт подбирать вопросы
-        «по силам» и покажет, какие регионы вы знаете лучше.</p>
+    return `<div class="card ai-intro"><h2>🧠 ${t("ai.still_learning")}</h2>
+      <p>${t("ai.still_text", { n: ai.trained_on, total: ai.need })}</p>
       <div class="bar" style="max-width:360px"><div style="width:${Math.min(100, ai.trained_on / ai.need * 100)}%;background:var(--sky)"></div></div>
       ${hostBtn ? `<p style="margin-top:14px">${hostBtn}</p>` : ""}</div>`;
   }
   return `<div class="grid-ai">
-    <div class="card"><h2>Карта знаний</h2>
-      <p class="muted small">Шанс ответить верно на вопросы о каждом регионе — так считает нейросеть по вашим ответам.</p>
+    <div class="card"><h2>${t("ai.kmap")}</h2>
+      <p class="muted small">${t("ai.kmap_text")}</p>
       <div id="kmap"></div>
       <div class="kscale"><span>30 %</span><i></i><span>90 %</span></div></div>
-    <div class="card"><h2>Как она работает</h2>
-      <p>Сеть из двух слоёв (18 → 12 → 1) написана на Python без библиотек. По вопросу и вашей истории ответов она
-        считает вероятность верного ответа, а тренажёр чаще даёт вопросы с шансом около 65 % — не слишком лёгкие и не слишком трудные.</p>
+    <div class="card"><h2>${t("ai.how")}</h2>
+      <p>${t("ai.how_text")}</p>
       <div class="kpis small-kpis">
-        <div class="stat"><b>${fmtNum(ai.trained_on)}</b><span>ответов изучено</span></div>
-        ${m.accuracy !== undefined ? `<div class="stat"><b>${pct(m.accuracy)}</b><span>угадывает верно</span></div>
-        <div class="stat"><b>${pct(m.baseline_accuracy)}</b><span>простое правило</span></div>` : ""}</div>
-      ${m.accuracy !== undefined ? `<p class="muted small">Проверка на последних ${m.samples} ответах, которых сеть не видела при обучении.
-        «Простое правило» всегда предсказывает самый частый исход.</p>` : `<p class="muted small">Точность проверяется после полного переобучения.</p>`}
-      <h3 style="margin-top:14px">На что сеть обращает внимание</h3>
+        <div class="stat"><b>${fmtNum(ai.trained_on)}</b><span>${t("ai.learned")}</span></div>
+        ${m.accuracy !== undefined ? `<div class="stat"><b>${pct(m.accuracy)}</b><span>${t("ai.guesses")}</span></div>
+        <div class="stat"><b>${pct(m.baseline_accuracy)}</b><span>${t("ai.baseline")}</span></div>` : ""}</div>
+      ${m.accuracy !== undefined ? `<p class="muted small">${t("ai.check", { n: m.samples })}</p>` : `<p class="muted small">${t("ai.check_later")}</p>`}
+      <h3 style="margin-top:14px">${t("ai.attention")}</h3>
       ${ai.importance.map(([name, w]) => `<div class="bar-row"><span>${esc(name)}</span><div class="bar"><div style="width:${Math.min(100, w * 250)}%;background:var(--sky)"></div></div>
         <span class="muted small">${pct(w)}</span></div>`).join("")}
       ${hostBtn ? `<p style="margin-top:14px">${hostBtn}</p>` : ""}</div></div>`;
@@ -895,49 +889,49 @@ function aiTab(ai) {
 async function aiTabMounted(ai) {
   document.getElementById("retrain")?.addEventListener("click", async () => {
     const st = await api("/api/ai/retrain", {});
-    toast(st.running ? "Нейросеть обучается — это займёт несколько секунд" : "Готово");
+    toast(st.running ? t("ai.training_toast") : t("done"));
     setTimeout(() => location.hash === "#/stats" && viewStats("ai"), 4000);
   });
   if (!ai.ready) return;
   await loadMap();
   const ctl = createMap(document.getElementById("kmap"), { labels: true, hover: true });
-  ctl.paint(ai.knowledge, chanceColor, v => `шанс ${pct(v)}`);
+  ctl.paint(ai.knowledge, chanceColor, v => t("ai.chance_short", { p: pct(v) }));
 }
 
 async function viewStats(tab = "overview") {
-  const s = await api("/api/stats"), t = s.totals, modes = state.boot.modes;
+  const s = await api("/api/stats"), tot = s.totals, modes = state.boot.modes;
   const kpi = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
-  app.innerHTML = `<div class="page-head"><div><h1>Статистика</h1><p class="muted">Игрок: ${esc(s.player)}</p></div>
-      <button class="btn danger" id="reset">Сбросить мою статистику</button></div>
-    <div class="kpis">${kpi(t.games, "игр сыграно")}${kpi(`${t.correct}/${t.total}`, "верных ответов")}${kpi(pct(t.accuracy), "точность")}
-      ${kpi(t.best_score, "лучший счёт")}${kpi(t.best_streak, "лучшая серия")}${kpi(`${s.viewed}/${s.regions_total}`, "изучено регионов")}</div>
-    <div class="tabs" role="tablist"><button class="active" data-tab="overview">Обзор</button><button data-tab="ai">Нейросеть</button><button data-tab="board">Рейтинг игроков</button><button data-tab="history">История игр</button></div>
+  app.innerHTML = `<div class="page-head"><div><h1>${t("nav.stats")}</h1><p class="muted">${t("col.player")}: ${esc(s.player)}</p></div>
+      <button class="btn danger" id="reset">${t("stats.reset")}</button></div>
+    <div class="kpis">${kpi(tot.games, t("kpi.games"))}${kpi(`${tot.correct}/${tot.total}`, t("kpi.correct"))}${kpi(pct(tot.accuracy), t("kpi.accuracy"))}
+      ${kpi(tot.best_score, t("kpi.best"))}${kpi(tot.best_streak, t("kpi.best_streak"))}${kpi(`${s.viewed}/${s.regions_total}`, t("kpi.viewed"))}</div>
+    <div class="tabs" role="tablist"><button class="active" data-tab="overview">${t("stats.overview")}</button><button data-tab="ai">${t("stats.ai")}</button><button data-tab="board">${t("stats.board")}</button><button data-tab="history">${t("stats.history")}</button></div>
     <div id="tab"></div>`;
   const tabs = {
     overview: () => `<div class="grid-3">
-        <div class="card"><h2>Точность по темам</h2>${Object.entries(s.categories).map(([k, c]) => `<div class="bar-row"><span>${esc(c.label)}</span>
+        <div class="card"><h2>${t("stats.by_topic")}</h2>${Object.entries(s.categories).map(([k, c]) => `<div class="bar-row"><span>${esc(c.label)}</span>
           <div class="bar"><div style="width:${c.total ? c.correct / c.total * 100 : 0}%;background:${CAT_COLORS[k]}"></div></div>
           <span class="muted small">${c.total ? `${pct(c.correct / c.total)} (${c.correct}/${c.total})` : "—"}</span></div>`).join("")}</div>
-        <div class="card"><h2>Прогресс по дням</h2>${lineChart(s.progress)}</div>
-        <div class="card"><h2>Регионы для повторения</h2>${s.weak.length ? `<table class="table">${s.weak.map(w =>
-          `<tr><td>${esc(w.name)}</td><td style="color:var(--bad)">ошибок ${pct(w.error_rate)}</td></tr>`).join("")}</table>
-          <button class="btn" style="margin-top:12px" id="review">🔁 Работа над ошибками</button>` : `<p class="muted">Пока недостаточно данных. Сыграйте несколько викторин.</p>`}</div></div>
-      <h2 style="margin-top:22px">Достижения (${s.achievements.filter(a => a.unlocked).length} из ${s.achievements.length})</h2>
+        <div class="card"><h2>${t("stats.by_day")}</h2>${lineChart(s.progress)}</div>
+        <div class="card"><h2>${t("stats.weak")}</h2>${s.weak.length ? `<table class="table">${s.weak.map(w =>
+          `<tr><td>${esc(w.name)}</td><td style="color:var(--bad)">${t("stats.errors", { p: pct(w.error_rate) })}</td></tr>`).join("")}</table>
+          <button class="btn" style="margin-top:12px" id="review">🔁 ${esc(modes.review)}</button>` : `<p class="muted">${t("stats.not_enough")}</p>`}</div></div>
+      <h2 style="margin-top:22px">${t("stats.achievements", { n: s.achievements.filter(a => a.unlocked).length, total: s.achievements.length })}</h2>
       <div class="ach-list">${s.achievements.map(a => `<div class="ach ${a.unlocked ? "" : "locked"}"><span class="big">${a.unlocked ? a.icon : "🔒"}</span>
-        <div><b>${esc(a.title)}</b><small>${esc(a.description)}</small>${a.unlocked ? `<small>получено ${esc(a.unlocked.slice(0, 10))}</small>` : ""}</div></div>`).join("")}</div>`,
-    board: () => `<div class="row" style="margin-bottom:12px"><label>Режим: <select class="input" id="boardMode"><option value="">Все режимы</option>
+        <div><b>${esc(a.title)}</b><small>${esc(a.description)}</small>${a.unlocked ? `<small>${t("stats.unlocked", { date: esc(a.unlocked.slice(0, 10)) })}</small>` : ""}</div></div>`).join("")}</div>`,
+    board: () => `<div class="row" style="margin-bottom:12px"><label>${t("col.mode")}: <select class="input" id="boardMode"><option value="">${t("stats.all_modes")}</option>
         ${Object.entries(modes).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label></div><div class="card" id="board"></div>`,
     ai: () => aiTab(s.ai),
-    history: () => `<div class="card">${s.history.length ? `<table class="table"><tr><th>Дата</th><th>Режим</th><th>Игрок</th><th>Баллы</th><th>Верно</th></tr>
+    history: () => `<div class="card">${s.history.length ? `<table class="table"><tr><th>${t("col.date")}</th><th>${t("col.mode")}</th><th>${t("col.player")}</th><th>${t("hud.points")}</th><th>${t("col.correct")}</th></tr>
       ${s.history.map(x => `<tr><td>${esc(x.played_at.replace("T", " "))}</td><td>${esc(x.mode_name)}</td><td>${esc(x.player)}</td><td><b>${x.score}</b></td><td>${x.correct}/${x.total}</td></tr>`).join("")}</table>`
-      : `<div class="empty">Игр пока нет</div>`}</div>`,
+      : `<div class="empty">${t("stats.no_games")}</div>`}</div>`,
   };
   const loadBoard = async () => {
     const rows = await api("/api/leaderboard?mode=" + document.getElementById("boardMode").value);
     const medal = i => ["🥇", "🥈", "🥉"][i] || i + 1;
-    document.getElementById("board").innerHTML = rows.length ? `<table class="table"><tr><th>Место</th><th>Игрок</th><th>Лучший счёт</th><th>Игр</th><th>Точность</th></tr>
+    document.getElementById("board").innerHTML = rows.length ? `<table class="table"><tr><th>${t("col.place")}</th><th>${t("col.player")}</th><th>${t("col.best")}</th><th>${t("col.games")}</th><th>${t("col.accuracy")}</th></tr>
       ${rows.map((r, i) => `<tr class="${r.me ? "me" : ""}"><td>${medal(i)}</td><td>${esc(r.player)}</td><td><b>${r.score}</b></td><td>${r.games}</td><td>${r.total ? pct(r.correct / r.total) : "—"}</td></tr>`).join("")}</table>`
-      : `<div class="empty">В этом режиме ещё никто не играл</div>`;
+      : `<div class="empty">${t("stats.nobody")}</div>`;
   };
   const show = name => {
     app.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
@@ -949,8 +943,8 @@ async function viewStats(tab = "overview") {
   app.querySelectorAll(".tabs button").forEach(b => b.onclick = () => show(b.dataset.tab));
   show(tabs[tab] ? tab : "overview");
   document.getElementById("reset").onclick = async () => {
-    if (!await confirmBox("Сбросить статистику?", "Будут удалены ваши игры и достижения. Действие необратимо.", "Сбросить")) return;
-    await api("/api/stats/reset", {}); toast("Статистика сброшена"); viewStats();
+    if (!await confirmBox(t("stats.reset_q"), t("stats.reset_text"), t("btn.reset"))) return;
+    await api("/api/stats/reset", {}); toast(t("stats.reset_done")); viewStats();
   };
 }
 
@@ -960,61 +954,59 @@ async function viewSettings() {
   const st = state.boot.settings, b = state.boot, host = b.host.is_host;
   const lock = host ? "" : "disabled";
   const hostNote = host ? "" : b.host.server
-    ? `<p class="note">Меняет учитель: введите ключ учителя внизу страницы.</p>`
-    : `<p class="note">Меняется на компьютере, где запущена программа.</p>`;
+    ? `<p class="note">${t("set.teacher_note")}</p>`
+    : `<p class="note">${t("set.host_note")}</p>`;
   const photos = await api("/api/photos");
   const credits = await api("/api/credits");
-  app.innerHTML = `<div class="page-head"><div><h1>Настройки</h1><p class="muted">Игрок: ${esc(b.player)}</p></div></div>
+  app.innerHTML = `<div class="page-head"><div><h1>${t("nav.settings")}</h1><p class="muted">${t("col.player")}: ${esc(b.player)}</p></div></div>
   <div class="grid-2">
-    ${b.host.server ? `<div class="card span-2 lan"><h2>Программа работает на сервере</h2>
-      <p>Откройте этот адрес на любом устройстве — телефоне, планшете, компьютере. Каждый входит под своим именем
-        (лучше — под ником: имена видны в рейтинге), результаты попадают в общий рейтинг.</p>
+    <div class="card span-2"><h2>${t("set.lang")}</h2>
+      <p class="muted small">${t("set.lang_note")}</p>${langSwitch()}</div>
+    ${b.host.server ? `<div class="card span-2 lan"><h2>${t("set.server")}</h2>
+      <p>${t("set.server_text")}</p>
       <p class="lan-url">${esc(b.host.public_url || location.origin)}</p>
-      <p class="muted small">Профили без паролей. Удалить профиль или сбросить статистику может только учитель.</p></div>` : ""}
-    ${b.host.lan && !b.host.server && host ? `<div class="card span-2 lan"><h2>Режим класса включён</h2>
-      <p>Откройте этот адрес в браузере телефона, планшета или другого компьютера в той же сети Wi‑Fi.
-        Каждое устройство входит под своим именем, результаты попадают в общий рейтинг.</p>
-      ${b.host.urls.length ? b.host.urls.map(u => `<p class="lan-url">${esc(u)}</p>`).join("") : `<p class="error-text">Не удалось определить адрес в сети. Проверьте подключение к Wi‑Fi.</p>`}</div>` : ""}
-    <div class="card"><h2>Игра</h2>${hostNote}
-      <p class="muted small">Значения по умолчанию — перед каждой игрой их можно поменять.</p>
-      <div class="field"><span>Вопросов в игре</span><select class="input" id="len" ${lock}>${st.choices.quiz_length.map(v => `<option value="${v}" ${v === st.quiz_length ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-      <div class="field"><span>Время на игру</span><select class="input" id="lim" ${lock}>${st.choices.time_limit.map(v => `<option value="${v}" ${v === st.time_limit ? "selected" : ""}>${fmtMinutes(v)}</option>`).join("")}</select></div>
-      <div class="field"><span>Режим «На время»</span><select class="input" id="sec" ${lock}>${st.choices.timed_seconds.map(v => `<option value="${v}" ${v === st.timed_seconds ? "selected" : ""}>${fmtSeconds(v)}</option>`).join("")}</select></div>
-      <div class="field"><span>Звук при ответе</span><label class="switch"><input type="checkbox" id="snd" ${st.sound ? "checked" : ""} ${lock}><span></span></label></div>
-      <div class="field"><span>Подписи регионов на карте</span><label class="switch"><input type="checkbox" id="lbl" ${st.show_labels ? "checked" : ""} ${lock}><span></span></label></div>
+      <p class="muted small">${t("set.server_note")}</p></div>` : ""}
+    ${b.host.lan && !b.host.server && host ? `<div class="card span-2 lan"><h2>${t("set.lan")}</h2>
+      <p>${t("set.lan_text")}</p>
+      ${b.host.urls.length ? b.host.urls.map(u => `<p class="lan-url">${esc(u)}</p>`).join("") : `<p class="error-text">${t("set.lan_error")}</p>`}</div>` : ""}
+    <div class="card"><h2>${t("set.game")}</h2>${hostNote}
+      <p class="muted small">${t("set.game_note")}</p>
+      <div class="field"><span>${t("set.len")}</span><select class="input" id="len" ${lock}>${st.choices.quiz_length.map(v => `<option value="${v}" ${v === st.quiz_length ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      <div class="field"><span>${t("set.time")}</span><select class="input" id="lim" ${lock}>${st.choices.time_limit.map(v => `<option value="${v}" ${v === st.time_limit ? "selected" : ""}>${fmtMinutes(v)}</option>`).join("")}</select></div>
+      <div class="field"><span>${t("set.timed")}</span><select class="input" id="sec" ${lock}>${st.choices.timed_seconds.map(v => `<option value="${v}" ${v === st.timed_seconds ? "selected" : ""}>${fmtSeconds(v)}</option>`).join("")}</select></div>
+      <div class="field"><span>${t("set.sound")}</span><label class="switch"><input type="checkbox" id="snd" ${st.sound ? "checked" : ""} ${lock}><span></span></label></div>
+      <div class="field"><span>${t("set.labels")}</span><label class="switch"><input type="checkbox" id="lbl" ${st.show_labels ? "checked" : ""} ${lock}><span></span></label></div>
     </div>
-    <div class="card"><h2>Фотографии объектов</h2>
+    <div class="card"><h2>${t("set.photos")}</h2>
       <p id="photoStatus"></p>
       <div class="progress"><div id="photoBar"></div></div>
-      <p class="muted small">Фото загружаются один раз с Wikimedia Commons (нужен интернет, около 10 МБ)
-        и сохраняются в папку images рядом с программой.</p>${hostNote}
-      <button class="btn primary" id="dl" ${lock}>Загрузить фото</button>
+      <p class="muted small">${t("set.photos_note")}</p>${hostNote}
+      <button class="btn primary" id="dl" ${lock}>${t("set.dl")}</button>
       ${photos.extra_total ? `<p class="small" id="extraStatus"></p>
-        <button class="btn" id="dlAll" ${lock}>Загрузить и фото всех мест (${fmtNum(photos.extra_total)}, около ${Math.round(photos.extra_total * 0.12)} МБ)</button>` : ""}</div>
-    <div class="card"><h2>Результаты для учителя</h2>
-      <p class="muted">Выгрузка истории игр в CSV — файл открывается в Excel.</p>
-      <div class="row">${host ? `<button class="btn" data-csv="1">Все игроки в CSV</button>` : ""}<button class="btn" data-csv="0">Мои результаты в CSV</button></div>
+        <button class="btn" id="dlAll" ${lock}>${t("set.dl_all", { n: fmtNum(photos.extra_total), mb: Math.round(photos.extra_total * 0.12) })}</button>` : ""}</div>
+    <div class="card"><h2>${t("set.results")}</h2>
+      <p class="muted">${t("set.results_note")}</p>
+      <div class="row">${host ? `<button class="btn" data-csv="1">${t("set.csv_all")}</button>` : ""}<button class="btn" data-csv="0">${t("set.csv_me")}</button></div>
       <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-      <div class="row"><button class="btn" id="logout">Сменить игрока</button>${!b.host.server || host ? `<button class="btn danger" id="del">Удалить мой профиль</button>` : ""}</div></div>
-    ${b.host.server && b.host.admin ? `<div class="card"><h2>Ключ учителя</h2>
-      ${host ? `<p>✓ Вы вошли как учитель: можно менять настройки, загружать фото, выгружать результаты всех игроков.</p>
-        <button class="btn" id="adminOut">Выйти из режима учителя</button>`
-      : `<p class="muted">Ключ задаётся на сервере (переменная QAZAQGEO_ADMIN_KEY). Он даёт право менять настройки и управлять профилями.</p>
-        <div class="row"><input class="input grow" id="adminKey" type="password" autocomplete="current-password" placeholder="Ключ учителя" aria-label="Ключ учителя">
-        <button class="btn primary" id="adminIn">Войти</button></div>`}</div>` : ""}
-    <div class="card"><h2>О программе</h2>
-      <p><b>${esc(b.app.name)} ${esc(b.app.version)}</b> — курсовая работа по дисциплине «Python».
-        Логика, проверка ответов и статистика написаны на Python (стандартная библиотека, SQLite), интерфейс — в браузере.</p>
+      <div class="row"><button class="btn" id="logout">${t("player.change")}</button>${!b.host.server || host ? `<button class="btn danger" id="del">${t("set.delete")}</button>` : ""}</div></div>
+    ${b.host.server && b.host.admin ? `<div class="card"><h2>${t("set.key")}</h2>
+      ${host ? `<p>✓ ${t("set.key_in")}</p>
+        <button class="btn" id="adminOut">${t("set.key_out")}</button>`
+      : `<p class="muted">${t("set.key_note")}</p>
+        <div class="row"><input class="input grow" id="adminKey" type="password" autocomplete="current-password" placeholder="${t("set.key")}" aria-label="${t("set.key")}">
+        <button class="btn primary" id="adminIn">${t("set.key_enter")}</button></div>`}</div>` : ""}
+    <div class="card"><h2>${t("set.about")}</h2>
+      <p><b>${esc(b.app.name)} ${esc(b.app.version)}</b> — ${t("set.about_text")}</p>
       <div class="install-slot"></div>
-      <p class="muted small">Границы: © участники OpenStreetMap (ODbL). Сведения: stat.gov.kz, kazakhstan.travel, whc.unesco.org.</p>
-      <details><summary>Авторы фотографий (${credits.length})</summary><div class="credits">${credits.map(c =>
-        `<div>• ${esc(c.name)}: ${esc(c.author || "автор не указан")}, ${esc(c.license)} — <a href="${esc(c.source)}" target="_blank" rel="noopener">источник</a></div>`).join("")}</div></details></div>
+      <p class="muted small">${t("set.sources")}</p>
+      <details><summary>${t("set.photo_authors", { n: credits.length })}</summary><div class="credits">${credits.map(c =>
+        `<div>• ${esc(c.name)}: ${esc(c.author || t("photo.no_author"))}, ${esc(c.license)} — <a href="${esc(c.source)}" target="_blank" rel="noopener">${t("set.source")}</a></div>`).join("")}</div></details></div>
   </div>`;
   app.querySelectorAll("[data-csv]").forEach(btn => btn.onclick = async () => {
     try {
       const all = btn.dataset.csv;
       const res = await fetch(`/api/export.csv?all=${all}&p=${encodeURIComponent(b.player)}`, { headers: authHeaders() });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Ошибка " + res.status);
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || t("err.code", { code: res.status }));
       const url = URL.createObjectURL(await res.blob());
       const a = Object.assign(document.createElement("a"), { href: url, download: "qazaqgeo_results.csv" });
       document.body.appendChild(a); a.click(); a.remove();
@@ -1025,11 +1017,11 @@ async function viewSettings() {
   if (adminIn) {
     const tryKey = async () => {
       const key = document.getElementById("adminKey").value.trim();
-      if (!key) return toast("Введите ключ учителя", "error");
+      if (!key) return toast(t("set.key_empty"), "error");
       adminKey.set(key);
       await refreshBoot();
-      if (state.boot.host.is_host) { toast("Вы вошли как учитель"); viewSettings(); }
-      else { adminKey.set(""); toast("Неверный ключ учителя", "error"); }
+      if (state.boot.host.is_host) { toast(t("set.key_ok")); viewSettings(); }
+      else { adminKey.set(""); toast(t("set.key_bad"), "error"); }
     };
     adminIn.onclick = tryKey;
     document.getElementById("adminKey").onkeydown = e => { if (e.key === "Enter") tryKey(); };
@@ -1038,7 +1030,7 @@ async function viewSettings() {
   const save = async () => {
     try {
       state.boot.settings = await api("/api/settings", { quiz_length: +len.value, time_limit: +lim.value, timed_seconds: +sec.value, sound: snd.checked, show_labels: lbl.checked });
-      toast("Настройки сохранены");
+      toast(t("set.saved"));
     } catch (e) { toast(e.message, "error"); }
   };
   const [len, lim, sec, snd, lbl] = ["len", "lim", "sec", "snd", "lbl"].map(id => document.getElementById(id));
@@ -1046,14 +1038,14 @@ async function viewSettings() {
 
   let poll = null;
   const showPhotos = p => {
-    const done = p.running ? `Загрузка ${p.done} из ${p.todo}: ${p.current}` : `Загружено фото: ${p.have} из ${p.total}`;
+    const done = p.running ? t("set.dl_progress", { n: p.done, total: p.todo, name: p.current }) : t("set.dl_have", { n: p.have, total: p.total });
     document.getElementById("photoStatus").textContent = done;
     document.getElementById("photoBar").style.width = (p.running ? (p.todo ? p.done / p.todo : 0) : p.have / p.total) * 100 + "%";
     const btn = document.getElementById("dl");
     btn.disabled = !host || p.running || p.have === p.total;
-    btn.textContent = p.have === p.total ? "Все фото загружены ✓" : p.running ? "Загрузка…" : "Загрузить фото";
+    btn.textContent = p.have === p.total ? t("set.dl_done") + " ✓" : p.running ? t("set.dl_running") : t("set.dl");
     const all = document.getElementById("dlAll"), extra = document.getElementById("extraStatus");
-    if (extra) extra.textContent = `Фото расширенной базы: ${fmtNum(p.extra_have)} из ${fmtNum(p.extra_total)}`;
+    if (extra) extra.textContent = t("set.dl_extra", { n: fmtNum(p.extra_have), total: fmtNum(p.extra_total) });
     if (all) all.disabled = !host || p.running || p.extra_have === p.extra_total;
   };
   showPhotos(photos);
@@ -1065,8 +1057,8 @@ async function viewSettings() {
       if (!p.running) {
         clearInterval(poll); poll = null; state.boot = null; await refreshBoot();
         if (p.report) {
-          if (p.report.failed.length) modal("Фото", `<p>Загружено: ${p.report.downloaded}. Не удалось: ${p.report.failed.length}.</p><p class="muted">Проверьте подключение к интернету и нажмите «Загрузить фото» ещё раз — докачаются только недостающие.</p>`);
-          else toast(`Загружено фото: ${p.report.downloaded}`);
+          if (p.report.failed.length) modal(t("set.photos"), `<p>${t("set.dl_report", { n: p.report.downloaded, failed: p.report.failed.length })}</p><p class="muted">${t("set.dl_retry")}</p>`);
+          else toast(t("set.dl_ok", { n: p.report.downloaded }));
         }
       }
     }, 500);
@@ -1077,10 +1069,11 @@ async function viewSettings() {
   if (dlAll) dlAll.onclick = async () => { showPhotos(await api("/api/photos/download", { extended: true })); watch(); };
   leaveHook = () => poll && clearInterval(poll);
 
+  bindLangSwitch();
   document.getElementById("logout").onclick = async () => { await api("/api/logout", {}); forgetPlayer(); };
   renderInstall();
   if (document.getElementById("del")) document.getElementById("del").onclick = async () => {
-    if (!await confirmBox("Удалить профиль?", `Профиль «${b.player}» и вся его статистика будут удалены. Действие необратимо.`, "Удалить")) return;
+    if (!await confirmBox(t("set.delete_q"), t("set.delete_text", { name: b.player }), t("btn.delete"))) return;
     await api("/api/player/delete", {}); forgetPlayer();
   };
 }
@@ -1095,13 +1088,13 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("/sw.js").catch(() => { /* без service worker всё работает, только без установки */ });
 }
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); pwa.prompt = e; renderInstall(); });
-window.addEventListener("appinstalled", () => { pwa.prompt = null; renderInstall(); toast("Приложение установлено"); });
+window.addEventListener("appinstalled", () => { pwa.prompt = null; renderInstall(); toast(t("pwa.installed")); });
 
 function renderInstall() {
   let html = "";
   if (!isStandalone()) {
-    if (pwa.prompt) html = `<button class="btn install-btn"><span aria-hidden="true">📲</span> Установить приложение</button>`;
-    else if (isIOS() && window.isSecureContext) html = `<button class="btn install-btn"><span aria-hidden="true">📲</span> Как установить на iPhone</button>`;
+    if (pwa.prompt) html = `<button class="btn install-btn"><span aria-hidden="true">📲</span> ${t("pwa.install")}</button>`;
+    else if (isIOS() && window.isSecureContext) html = `<button class="btn install-btn"><span aria-hidden="true">📲</span> ${t("pwa.ios")}</button>`;
   }
   document.querySelectorAll(".install-slot").forEach(el => { el.innerHTML = html; });
   document.querySelectorAll(".install-btn").forEach(btn => btn.onclick = async () => {
@@ -1112,19 +1105,47 @@ function renderInstall() {
       renderInstall();
       return;
     }
-    modal("Установка на iPhone и iPad", `<ol class="steps"><li>Откройте эту страницу в Safari.</li>
-      <li>Нажмите «Поделиться» (квадрат со стрелкой вверх).</li><li>Выберите «На экран „Домой“» и нажмите «Добавить».</li></ol>
-      <p class="muted">Значок QazaqGeo появится на рабочем столе, и тренажёр будет открываться как приложение — без адресной строки.</p>`);
+    modal(t("pwa.ios_title"), `<ol class="steps"><li>${t("pwa.ios_1")}</li>
+      <li>${t("pwa.ios_2")}</li><li>${t("pwa.ios_3")}</li></ol>
+      <p class="muted">${t("pwa.ios_note")}</p>`);
   });
 }
 
+// ---------- язык интерфейса ----------
+// Кнопки «Қазақша / Русский». Язык хранится на этом устройстве (localStorage),
+// поэтому в классе каждый телефон может быть на своём языке.
+function langSwitch() {
+  return `<div class="chips lang-switch" role="radiogroup" aria-label="${t("set.lang")}">${LANGS.map(([code, name]) =>
+    `<label class="chip"><input type="radio" name="lang" value="${code}" ${code === lang.get() ? "checked" : ""}><span>${name}</span></label>`).join("")}</div>`;
+}
+function bindLangSwitch() {
+  app.querySelectorAll('.lang-switch input[name="lang"]').forEach(el => el.onchange = () => setLanguage(el.value));
+}
+async function setLanguage(code) {
+  if (code === lang.get()) return;
+  lang.set(code);
+  translatePage();                     // шапка из index.html
+  updateLangButton();
+  state.map = null;                    // подписи карты заново придут с сервера
+  if (state.boot) { try { await refreshBoot(); } catch (e) { /* покажет router */ } }
+  if (state.boot?.player || location.hash === "#/login") await router();   // перерисовать текущий экран
+}
+function updateLangButton() {
+  const btn = document.getElementById("langBtn");
+  btn.textContent = LANGS.find(([code]) => code !== lang.get())[2];   // кнопка показывает, на какой язык переключит
+  btn.title = t("set.lang_toggle");
+}
+
 // ---------- запуск ----------
-document.getElementById("helpBtn").onclick = () => modal("Как пользоваться тренажёром", HELP);
-document.addEventListener("keydown", e => { if (e.key === "F1") { e.preventDefault(); modal("Как пользоваться тренажёром", HELP); } });
+translatePage();
+updateLangButton();
+document.getElementById("langBtn").onclick = () => setLanguage(LANGS.find(([code]) => code !== lang.get())[0]);
+document.getElementById("helpBtn").onclick = () => modal(t("help.title"), helpHtml());
+document.addEventListener("keydown", e => { if (e.key === "F1") { e.preventDefault(); modal(t("help.title"), helpHtml()); } });
 window.addEventListener("hashchange", router);
 (async () => {
   try { await refreshBoot(); } catch (e) {
-    app.innerHTML = `<div class="card empty"><h2>Программа не запущена</h2><p>${esc(e.message)}</p></div>`; return;
+    app.innerHTML = `<div class="card empty"><h2>${t("err.not_running")}</h2><p>${esc(e.message)}</p></div>`; return;
   }
   if (!location.hash || location.hash === "#/") location.hash = state.boot.player ? "#/menu" : "#/login";
   else router();
