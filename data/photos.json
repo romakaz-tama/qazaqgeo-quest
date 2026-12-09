@@ -655,6 +655,27 @@
    "author": "Yakov Fedorov",
    "license": "CC BY-SA 4.0",
    "source": "https://commons.wikimedia.org/wiki/File:Besshatyr.jpg"
+  },
+  "uralsk_cathedral": {
+   "file": "Kazakhstan Uralsk Christ the Savior church.jpg",
+   "width": 4512,
+   "author": "Eurovaran",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Kazakhstan_Uralsk_Christ_the_Savior_church.jpg"
+  },
+  "saraishyk": {
+   "file": "Sarayshyk 2020.jpg",
+   "width": 7952,
+   "author": "Yakov Fedorov",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Sarayshyk_2020.jpg"
+  },
+  "khazret_sultan": {
+   "file": "Астана, Мечеть Хазрет Султан - panoramio (1).jpg",
+   "width": 4506,
+   "author": "Сергей Марцынюк",
+   "license": "CC BY-SA 3.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Астана,_Мечеть_Хазрет_Султан_-_panoramio_(1).jpg"
   }
  }
 }
