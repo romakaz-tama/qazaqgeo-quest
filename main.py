@@ -73,6 +73,10 @@ def main(argv=None):
     except sqlite3.Error as e:
         print(f"Не удалось открыть файл статистики {config.DB_PATH}: {e}")
         return 1
+    if stats.migrated_from and stats.migrated_from < stats.schema_version():
+        print(f"База статистики обновлена до версии {stats.schema_version()} (копия старой — рядом с базой).")
+    if stats.integrity() != "ok":
+        print("ВНИМАНИЕ: файл статистики повреждён. Резервные копии — в папке", stats.backup_dir())
 
     from web.server import make_server
     from web.service import Service

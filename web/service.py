@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hmac
 import secrets
+import sqlite3
 import threading
 import time
 import urllib.parse
@@ -22,7 +23,7 @@ from core.photos import PhotoDownloader, download_url
 from core.question_generator import (MODE_CATEGORY, MODE_DAILY, MODE_DUEL, MODE_NAMES, MODE_REVIEW,
                                      MODE_TIMED, QuestionGenerator)
 from core.quiz_engine import InvalidAnswerError, QuizSession, SessionFinishedError
-from core.stats_store import StatsStore
+from core.stats_store import AVATARS, StatsStore
 
 
 class ApiError(Exception):
@@ -108,9 +109,14 @@ class Service:
         return f"/images/{path.name}" if path else None
 
     def bootstrap(self) -> dict:
+        hide = self.server and not self.client_local
+        me = self.stats.player_info() if self.stats.player else None
         return {
             "app": {"name": config.APP_NAME, "version": config.APP_VERSION},
             "player": self.stats.player,
+            "avatar": me["avatar"] if me else "",
+            # аватары для экрана входа (на сервере — только учителю, как и список имён)
+            "avatars": {} if hide else self.stats.avatars(),
             # на сервере в интернете список имён видит только учитель (имена учеников — личные данные)
             "players": [] if self.server and not self.client_local else self.stats.players(),
             "host": {"lan": self.lan, "server": self.server, "admin": bool(self.admin_key),
@@ -439,6 +445,7 @@ class Service:
                 if summary.results:
                     self.stats.save_session(summary)
                     self._save_brain()
+                    self.daily_backup()
                 # Пустая игра (сразу «Завершить») не даёт достижений
                 new = check_achievements(self.stats, len(self.repo.regions), summary) if summary.results else []
                 main = summary.players[0]
@@ -582,6 +589,145 @@ class Service:
         else:
             self.require_player()
         return self.stats.export_csv(path, all_players=all_players)
+
+    # ---------- профиль ученика ----------
+    def daily_backup(self):
+        """Ежедневная копия базы. Ошибка копирования (нет места, нет прав) не должна мешать игре."""
+        try:
+            self.stats.auto_backup()
+        except (OSError, sqlite3.Error) as e:
+            print(f"Не удалось сделать резервную копию базы: {e}")
+
+    def _profile_of(self, name: str) -> dict:
+        """Сводка по одному игроку: и для его профиля, и для панели учителя. Вызывать под self.lock."""
+        st = self.stats
+        info = st.player_info(name)
+        if info is None:
+            raise ApiError("Игрок не найден", 404)
+        with st.as_player(name):
+            tot = st.totals()
+            cats = st.category_accuracy()
+            topics = [{"code": code, "label": label, "correct": cats.get(code, (0, 0))[0],
+                       "total": cats.get(code, (0, 0))[1]} for code, label in CATEGORY_NAMES.items()]
+            rated = [t for t in topics if t["total"] >= 3]
+            best = max(rated, key=lambda t: t["correct"] / t["total"], default=None)
+            worst = min(rated, key=lambda t: t["correct"] / t["total"], default=None)
+            fav = st.favourite_mode()
+            weak = sorted(((rid, r) for rid, r in st.region_error_rates(min_answers=2).items() if r > 0),
+                          key=lambda kv: kv[1], reverse=True)[:5]
+            board = st.leaderboard(limit=10 ** 6)
+            rank = next((i + 1 for i, r in enumerate(board) if r["player"] == name), None)
+            return dict(info, totals=tot, level=st.level(tot["xp"]), days=st.play_days(),
+                        favourite_mode=MODE_NAMES.get(fav) if fav else None,
+                        strong_topic=best["label"] if best else None,
+                        weak_topic=worst["label"] if worst and worst is not best else None,
+                        topics=topics, rank=rank, players_total=len(board),
+                        viewed=len(st.viewed_regions()), regions_total=len(self.repo.regions),
+                        achievements=len(st.unlocked()), achievements_total=len(ACHIEVEMENTS),
+                        weak_regions=[{"id": rid, "name": self.repo.region(rid).name, "error_rate": round(r, 3)}
+                                      for rid, r in weak if self.repo.region(rid)],
+                        history=[dict(x, mode_name=MODE_NAMES.get(x["mode"], x["mode"]))
+                                 for x in st.recent_sessions(10)])
+
+    def profile(self) -> dict:
+        self.require_player()
+        with self.lock:
+            data = self._profile_of(self.stats.player)
+        data["avatars"] = list(AVATARS)
+        return data
+
+    def save_profile(self, data: dict) -> dict:
+        """Аватар, группа (класс) и имя текущего игрока."""
+        self.require_player()
+        with self.lock:
+            me = self.stats.player
+            try:
+                self.stats.update_profile(me, avatar=data.get("avatar"), group=data.get("group"))
+                new = data.get("name")
+                if isinstance(new, str) and new.strip() and new.strip() != me:
+                    self._rename(me, new)
+            except ValueError as e:
+                raise ApiError(str(e))
+            return self.profile()
+
+    def _rename(self, old: str, new: str) -> str:
+        if self.server and new.strip() not in self.stats.players() and \
+                len(self.stats.players()) > self.MAX_PLAYERS:
+            raise ApiError("На сервере слишком много профилей. Попросите учителя удалить лишние", 403)
+        new = self.stats.rename_player(old, new)
+        for game in self.games.values():            # незаконченная игра остаётся за игроком
+            if game.get("owner") == old:
+                game["owner"] = new
+        self.brain.remember(self.stats.answer_rows())    # память нейросети — по новому имени
+        return new
+
+    # ---------- панель учителя ----------
+    def admin_overview(self) -> dict:
+        """Весь класс: таблица учеников, группы, сводка и состояние базы."""
+        self.require_host()
+        with self.lock:
+            rows = self.stats.class_overview()
+            info = self.stats.db_info()
+        active = [r for r in rows if r["games"]]
+        total = sum(r["total"] for r in rows)
+        return {"players": rows, "groups": self.stats.groups(), "db": info,
+                "summary": {"players": len(rows), "active": len(active),
+                            "games": sum(r["games"] for r in rows),
+                            "accuracy": round(sum(r["correct"] for r in rows) / total, 3) if total else None}}
+
+    def admin_player(self, name: str) -> dict:
+        self.require_host()
+        with self.lock:
+            return self._profile_of(name)
+
+    ADMIN_ACTIONS = ("group", "rename", "reset", "delete")
+
+    def admin_action(self, name: str, action: str, value=None) -> dict:
+        """Действия учителя с профилем ученика. Меняют чужие данные — только через require_host()."""
+        self.require_host()
+        if action not in self.ADMIN_ACTIONS:
+            raise ApiError("Неизвестное действие")
+        with self.lock:
+            if name not in self.stats.players():
+                raise ApiError("Игрок не найден", 404)
+            try:
+                if action == "group":
+                    self.stats.update_profile(name, group=str(value or ""))
+                elif action == "rename":
+                    name = self._rename(name, str(value or ""))
+                elif action == "reset":
+                    with self.stats.as_player(name):
+                        self.stats.reset()
+                    self.brain.remember(self.stats.answer_rows())
+                elif action == "delete":
+                    self.stats.delete_player(name)
+                    if self.stats.player == name:
+                        self.stats.player = ""
+                    self.brain.remember(self.stats.answer_rows())
+                    return {"ok": True, "player": None}
+            except ValueError as e:
+                raise ApiError(str(e))
+            return {"ok": True, "player": name}
+
+    def admin_backup(self) -> dict:
+        """Сделать копию базы прямо сейчас (в папку backups рядом с базой)."""
+        self.require_host()
+        with self.lock:
+            folder = self.stats.backup_dir()
+            if folder is None:
+                raise ApiError("База хранится в памяти — копировать нечего")
+            stamp = time.strftime("%Y-%m-%d_%H%M%S")
+            try:
+                self.stats.backup(folder / f"manual-{stamp}.db")
+            except (OSError, sqlite3.Error):
+                raise ApiError("Не удалось сохранить копию базы")
+            return self.stats.db_info()
+
+    def export_db(self, path):
+        """Копия всей базы для скачивания учителем (файл можно открыть в DB Browser for SQLite)."""
+        self.require_host()
+        with self.lock:
+            self.stats.backup(path)
 
     # ---------- фото ----------
     def photos_status(self) -> dict:
