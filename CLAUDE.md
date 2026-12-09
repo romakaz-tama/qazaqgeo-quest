@@ -32,7 +32,8 @@
 - **Правильный ответ проверяет только Python**; браузер не получает ответ до выбора игрока.
 - Каждое устройство присылает имя игрока в заголовке `X-Player`; в режиме класса настройки,
   загрузка фото и выгрузка всего класса — только с компьютера, где запущена программа.
-- Данные: `data/regions.json` (17 областей + 3 города, деление 2022 г.), `objects.json` (104 объекта),
+- Данные: `data/regions.json` (17 областей + 3 города, деление 2022 г.), `objects.json` (104 объекта;
+  `also_in` — соседние регионы крупного объекта, тоже верный ответ),
   `questions.json` (120 вопросов), `photos.json` (93 фото с Wikimedia Commons, автор и лицензия),
   `kazakhstan_regions.geojson` (границы OpenStreetMap, ODbL).
 - Расширенная база `data/wikidata_places.json` (необязательная): 9 516 мест — достопримечательности и природа,
@@ -40,11 +41,16 @@
   Создаётся `tools/import_wikidata.py` (логика — `core/wikidata.py`; регион места — по нашим границам).
   В коде: `repo.extra`, `repo.extended(groups)`, `Place.source/group/facts`; задания — `extended_pool()`,
   в игру добавляются при `extended=True`; слои карты — `/api/map/layer`; поиск — `scope=all`.
+  Ручные исправления — `data/wikidata_fixes.json` (по qid: `region_id`, `quiz: false`, `drop`), применяются при загрузке.
+- Точность заданий (v1.8, `docs/QUALITY.md`, `tests/test_accuracy.py`): у вопроса ровно один верный вариант.
+  `kind_tags()` — группы похожих видов мест; `_similar_options()` — варианты того же вида; `repo.quiz_photo()` —
+  фото без снимков из космоса/карт/повторов; `repo.regions_named_in(text)` — области, названные в описании.
+- Сервер сжимает ответы gzip (`_send_body` в `web/server.py`); карта перерисовывается через requestAnimationFrame.
 
 ## Команды
 ```
 python main.py                          # запуск (Windows: run.bat; macOS: run.command; Linux: ./run.sh)
-python -m unittest discover tests -v    # 170 автотестов, должны проходить на Python 3.11–3.13
+python -m unittest discover tests -v    # 180 автотестов, должны проходить на Python 3.11–3.13
 python tests/e2e_browser.py             # все экраны в Chromium + скриншоты в docs/screenshots
 python tests/e2e_platforms.py           # компьютер, планшет, Android, iPhone, режим класса
 python tools/validate_data.py           # проверка JSON, координат по границам, фото

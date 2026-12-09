@@ -54,6 +54,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
         path = url.path
+        if path in ("/healthz", "/api/health"):          # проверка «сервер жив» для хостинга и Docker
+            return self.send_json(self.service.health())
         if path.startswith("/api/"):
             routes = {
                 "/api/bootstrap": lambda: self.service.bootstrap(),
@@ -72,8 +74,6 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/export.csv":
                 return self.send_csv(q.get("all", "1") == "1", q.get("p", ""))
             return self.call(routes.get(path))
-        if path in ("/healthz", "/api/health"):          # проверка «сервер жив» для хостинга и Docker
-            return self.send_json(self.service.health())
         if path == "/":
             path = "/index.html"
         if path.startswith("/images/"):
