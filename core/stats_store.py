@@ -196,7 +196,8 @@ class StatsStore:
         folder = self.backup_dir()
         if folder is None or not folder.is_dir():
             return []
-        files = sorted(folder.glob("stats-*.db"), reverse=True)
+        # ежедневные (stats-…) и сделанные вручную учителем (manual-…), новые — первыми
+        files = sorted(folder.glob("*.db"), key=lambda f: f.stat().st_mtime, reverse=True)
         return [{"file": f.name, "size": f.stat().st_size} for f in files]
 
     def auto_backup(self, keep: int = BACKUP_KEEP, today: Optional[str] = None) -> Optional[Path]:
@@ -220,8 +221,11 @@ class StatsStore:
     def db_info(self) -> dict:
         """Сведения о базе для панели учителя."""
         count = lambda table: self.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-        return {"schema": self.schema_version(), "integrity": self.integrity(),
-                "size": self.path.stat().st_size if self.path is not None and self.path.exists() else 0,
+        size = 0
+        if self.path is not None:       # сам файл + журнал WAL (в нём последние, ещё не перенесённые записи)
+            for f in (self.path, self.path.with_name(self.path.name + "-wal")):
+                size += f.stat().st_size if f.exists() else 0
+        return {"schema": self.schema_version(), "integrity": self.integrity(), "size": size,
                 "players": count("players"), "sessions": count("sessions"), "answers": count("answers"),
                 "backups": self.backups()}
 

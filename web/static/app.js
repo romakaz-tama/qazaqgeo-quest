@@ -41,6 +41,18 @@ const adminKey = {
   get() { try { return localStorage.getItem("qg.admin") || ""; } catch (e) { return ""; } },
   set(k) { try { k ? localStorage.setItem("qg.admin", k) : localStorage.removeItem("qg.admin"); } catch (e) { /* приватный режим */ } },
 };
+// Тема оформления (v1.8): светлая, тёмная или как в системе; запоминается на этом устройстве
+const theme = {
+  get() { try { return localStorage.getItem("qg.theme") || "light"; } catch (e) { return "light"; } },
+  set(v) { try { localStorage.setItem("qg.theme", v); } catch (e) { /* приватный режим */ } theme.apply(); },
+  apply() {
+    const v = theme.get(), dark = v === "dark" || (v === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0b4552" : "#00a3c4");
+  },
+};
+theme.apply();
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => theme.apply());
 const authHeaders = () => {
   const h = { "X-Player": encodeURIComponent(store.get()), "X-Lang": lang.get() };   // язык: Python переведёт свои подписи
   if (adminKey.get()) h["X-Admin-Key"] = encodeURIComponent(adminKey.get());   // в заголовке — только латиница
@@ -133,9 +145,12 @@ function updateHeader() {
   document.getElementById("topnav").hidden = !logged;
   const chip = document.getElementById("playerChip");
   chip.hidden = !logged;
-  if (logged) chip.innerHTML = `<span class="ava">${esc(b.player[0].toUpperCase())}</span><span class="name">${esc(b.player)}</span>`;
-  chip.title = t("player.change");
-  chip.setAttribute("aria-label", logged ? `${t("player.change")}: ${b.player}` : t("player.change"));   // имя видно и там, где оно скрыто (узкий телефон)
+  if (logged) chip.innerHTML = `${avaHtml(b.player, b.avatar)}<span class="name">${esc(b.player)}</span>`;
+  chip.href = logged ? "#/profile" : "#/login";
+  chip.title = t("prof.my");
+  chip.setAttribute("aria-label", logged ? `${t("prof.my")}: ${b.player}` : t("player.change"));   // имя видно и там, где оно скрыто (узкий телефон)
+  // «Учитель» в меню — на компьютере учителя, когда учеников несколько (или включён режим класса)
+  document.getElementById("teacherLink").hidden = !(logged && b.host.is_host && (b.host.lan || b.players.length > 1));
   const route = location.hash.split("?")[0];
   document.querySelectorAll(".topnav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === route));
 }
@@ -143,6 +158,7 @@ function updateHeader() {
 const routes = {
   "#/login": viewLogin, "#/menu": viewMenu, "#/map": viewMap, "#/reference": viewReference,
   "#/quiz": viewQuiz, "#/results": viewResults, "#/stats": viewStats, "#/settings": viewSettings,
+  "#/profile": viewProfile, "#/teacher": viewTeacher,
 };
 
 let leaveHook = null;   // остановка таймеров при уходе со страницы
@@ -178,7 +194,7 @@ async function viewLogin() {
     <h1>${t("login.title")}</h1>
     <p class="muted">${t("login.text")}</p>
     ${players.length ? `<h3>${t("login.choose")}</h3><div class="profiles">${players.map(p =>
-      `<button class="profile-btn" data-name="${esc(p)}"><span class="ava">${esc(p[0].toUpperCase())}</span>${esc(p)}</button>`).join("")}</div>` : ""}
+      `<button class="profile-btn" data-name="${esc(p)}">${avaHtml(p, state.boot.avatars?.[p])}${esc(p)}</button>`).join("")}</div>` : ""}
     <h3>${players.length ? t("login.or_new") : t("login.new")}</h3>
     <form class="row" id="newPlayer" autocomplete="off">
       <input class="input grow" id="playerName" maxlength="40" placeholder="${t("login.name")}" aria-label="${t("login.name_aria")}">
@@ -961,7 +977,10 @@ async function viewSettings() {
   app.innerHTML = `<div class="page-head"><div><h1>${t("nav.settings")}</h1><p class="muted">${t("col.player")}: ${esc(b.player)}</p></div></div>
   <div class="grid-2">
     <div class="card span-2"><h2>${t("set.lang")}</h2>
-      <p class="muted small">${t("set.lang_note")}</p>${langSwitch()}</div>
+      <p class="muted small">${t("set.lang_note")}</p>${langSwitch()}
+      <h3 class="setup-h" style="margin-top:16px">${t("set.theme")}</h3>
+      <div class="chips theme-choice" role="radiogroup" aria-label="${t("set.theme")}">${[["light", "set.theme_light"], ["dark", "set.theme_dark"], ["auto", "set.theme_auto"]]
+        .map(([v, key]) => `<label class="chip"><input type="radio" name="theme" value="${v}" ${v === theme.get() ? "checked" : ""}><span>${t(key)}</span></label>`).join("")}</div></div>
     ${b.host.server ? `<div class="card span-2 lan"><h2>${t("set.server")}</h2>
       <p>${t("set.server_text")}</p>
       <p class="lan-url">${esc(b.host.public_url || location.origin)}</p>
@@ -986,7 +1005,7 @@ async function viewSettings() {
         <button class="btn" id="dlAll" ${lock}>${t("set.dl_all", { n: fmtNum(photos.extra_total), mb: Math.round(photos.extra_total * 0.12) })}</button>` : ""}</div>
     <div class="card"><h2>${t("set.results")}</h2>
       <p class="muted">${t("set.results_note")}</p>
-      <div class="row">${host ? `<button class="btn" data-csv="1">${t("set.csv_all")}</button>` : ""}<button class="btn" data-csv="0">${t("set.csv_me")}</button></div>
+      <div class="row">${host ? `<button class="btn" data-csv="1">${t("set.csv_all")}</button><a class="btn" href="#/teacher">🧑‍🏫 ${t("nav.teacher")}</a>` : ""}<button class="btn" data-csv="0">${t("set.csv_me")}</button></div>
       <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
       <div class="row"><button class="btn" id="logout">${t("player.change")}</button>${!b.host.server || host ? `<button class="btn danger" id="del">${t("set.delete")}</button>` : ""}</div></div>
     ${b.host.server && b.host.admin ? `<div class="card"><h2>${t("set.key")}</h2>
@@ -1002,17 +1021,8 @@ async function viewSettings() {
       <details><summary>${t("set.photo_authors", { n: credits.length })}</summary><div class="credits">${credits.map(c =>
         `<div>• ${esc(c.name)}: ${esc(c.author || t("photo.no_author"))}, ${esc(c.license)} — <a href="${esc(c.source)}" target="_blank" rel="noopener">${t("set.source")}</a></div>`).join("")}</div></details></div>
   </div>`;
-  app.querySelectorAll("[data-csv]").forEach(btn => btn.onclick = async () => {
-    try {
-      const all = btn.dataset.csv;
-      const res = await fetch(`/api/export.csv?all=${all}&p=${encodeURIComponent(b.player)}`, { headers: authHeaders() });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || t("err.code", { code: res.status }));
-      const url = URL.createObjectURL(await res.blob());
-      const a = Object.assign(document.createElement("a"), { href: url, download: "qazaqgeo_results.csv" });
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-    } catch (e) { toast(e.message, "error"); }
-  });
+  app.querySelectorAll("[data-csv]").forEach(btn => btn.onclick = () =>
+    downloadFile(`/api/export.csv?all=${btn.dataset.csv}&p=${encodeURIComponent(b.player)}`, "qazaqgeo_results.csv"));
   const adminIn = document.getElementById("adminIn");
   if (adminIn) {
     const tryKey = async () => {
@@ -1070,12 +1080,205 @@ async function viewSettings() {
   leaveHook = () => poll && clearInterval(poll);
 
   bindLangSwitch();
+  app.querySelectorAll('input[name="theme"]').forEach(el => el.onchange = () => theme.set(el.value));
   document.getElementById("logout").onclick = async () => { await api("/api/logout", {}); forgetPlayer(); };
   renderInstall();
   if (document.getElementById("del")) document.getElementById("del").onclick = async () => {
     if (!await confirmBox(t("set.delete_q"), t("set.delete_text", { name: b.player }), t("btn.delete"))) return;
     await api("/api/player/delete", {}); forgetPlayer();
   };
+}
+
+// ---------- профиль ученика (v1.8) ----------
+// Аватар: эмодзи из профиля или первая буква имени
+const avaHtml = (name, avatar, cls = "ava") => `<span class="${cls}${avatar ? " emoji" : ""}" aria-hidden="true">${avatar ? esc(avatar) : esc((name || "?")[0].toUpperCase())}</span>`;
+const LEVEL_KEYS = ["level.1", "level.2", "level.3", "level.4", "level.5", "level.6"];   // звания по уровням
+const levelTitle = n => t(LEVEL_KEYS[Math.min(n, LEVEL_KEYS.length) - 1]);
+const fmtDate = s => s ? esc(s.slice(0, 10).split("-").reverse().join(".")) : "—";
+
+async function downloadFile(url, filename) {
+  try {
+    const res = await fetch(url, { headers: authHeaders() });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || t("err.code", { code: res.status }));
+    const href = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement("a"), { href, download: filename });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 2000);
+  } catch (e) { toast(e.message, "error"); }
+}
+
+function topicBars(topics) {
+  return topics.map(c => `<div class="bar-row"><span>${esc(c.label)}</span>
+    <div class="bar"><div style="width:${c.total ? c.correct / c.total * 100 : 0}%;background:${CAT_COLORS[c.code]}"></div></div>
+    <span class="muted small">${c.total ? `${pct(c.correct / c.total)} (${c.correct}/${c.total})` : "—"}</span></div>`).join("");
+}
+
+function profileKpis(p) {
+  const kpi = (v, l, cls = "") => `<div class="stat ${cls}"><b>${v}</b><span>${l}</span></div>`;
+  return `<div class="kpis">${kpi(p.totals.games, t("kpi.games"))}${kpi(pct(p.totals.accuracy), t("kpi.accuracy"))}
+    ${kpi(p.totals.best_score, t("kpi.best"))}${kpi(`🔥 ${p.days.streak}`, t("prof.days_streak"), p.days.streak ? "hot" : "")}
+    ${kpi(p.rank ? `#${p.rank}` : "—", p.rank ? t("prof.rank", { n: p.players_total }) : t("prof.rank_none"))}${kpi(`${p.achievements}/${p.achievements_total}`, t("prof.achievements"))}</div>`;
+}
+
+function levelCard(p) {
+  const lv = p.level;
+  return `<div class="level"><div class="level-top"><span class="badge gold">${t("prof.level", { n: lv.level })}</span>
+      <b>${levelTitle(lv.level)}</b><span class="muted small">${t("prof.xp", { xp: fmtNum(lv.xp), next: fmtNum(lv.to) })}</span></div>
+    <div class="bar level-bar"><div style="width:${lv.progress * 100}%"></div></div></div>`;
+}
+
+function insightsHtml(p) {
+  const item = (ico, label, value) => `<div class="insight"><span>${ico}</span><div><small>${label}</small><b>${value ? esc(value) : "—"}</b></div></div>`;
+  return `<div class="insights">${item("💪", t("prof.strong"), p.strong_topic)}${item("🎯", t("prof.weak"), p.weak_topic)}
+    ${item("❤️", t("prof.fav_mode"), p.favourite_mode)}${item("🗺️", t("kpi.viewed"), `${p.viewed}/${p.regions_total}`)}
+    ${item("📅", t("prof.days"), String(p.days.days))}${item("🕒", t("prof.since"), p.created_at && p.created_at.slice(0, 10).split("-").reverse().join("."))}</div>`;
+}
+
+async function viewProfile() {
+  await refreshBoot();
+  const p = await api("/api/profile"), b = state.boot;
+  app.innerHTML = `<section class="card profile-hero">
+      <div class="profile-ava">${avaHtml(p.player, p.avatar, "ava big")}</div>
+      <div class="grow"><h1>${esc(p.player)}</h1>
+        <p class="muted">${p.group ? `${t("prof.group")}: <b>${esc(p.group)}</b>` : t("prof.no_group")}</p>
+        ${levelCard(p)}</div>
+      <div class="profile-actions"><a class="btn" href="#/stats">📊 ${t("nav.stats")}</a>
+        ${b.host.is_host && (b.host.lan || b.players.length > 1) ? `<a class="btn" href="#/teacher">🧑‍🏫 ${t("nav.teacher")}</a>` : ""}
+        <button class="btn" id="switch">${t("player.change")}</button></div>
+    </section>
+    ${profileKpis(p)}
+    <div class="grid-2">
+      <div class="card"><h2>${t("prof.about")}</h2>${insightsHtml(p)}</div>
+      <div class="card"><h2>${t("stats.by_topic")}</h2>${topicBars(p.topics)}</div>
+      <div class="card span-2"><h2>${t("prof.edit")}</h2>
+        <form id="profForm" autocomplete="off">
+          <h3 class="setup-h">${t("prof.avatar")}</h3>
+          <div class="avatars" role="radiogroup" aria-label="${t("prof.avatar")}">
+            <label class="ava-pick"><input type="radio" name="ava" value="" ${p.avatar ? "" : "checked"}><span>${esc(p.player[0].toUpperCase())}</span></label>
+            ${p.avatars.map(a => `<label class="ava-pick"><input type="radio" name="ava" value="${esc(a)}" ${a === p.avatar ? "checked" : ""}><span>${esc(a)}</span></label>`).join("")}</div>
+          <div class="grid-2 prof-fields">
+            <label class="lbl">${t("prof.name")}<input class="input" id="profName" maxlength="40" value="${esc(p.player)}"></label>
+            <label class="lbl">${t("prof.group")}<input class="input" id="profGroup" maxlength="40" value="${esc(p.group)}" placeholder="${t("prof.group_ph")}"></label>
+          </div>
+          <div class="error-text" id="profError"></div>
+          <button class="btn primary" type="submit">${t("prof.save")}</button>
+        </form></div>
+    </div>`;
+  document.getElementById("switch").onclick = async () => { await api("/api/logout", {}); forgetPlayer(); };
+  document.getElementById("profForm").onsubmit = async e => {
+    e.preventDefault();
+    const avatar = app.querySelector('input[name="ava"]:checked')?.value ?? "";
+    try {
+      const r = await api("/api/profile", { avatar, group: document.getElementById("profGroup").value, name: document.getElementById("profName").value });
+      store.set(r.player);
+      toast(t("prof.saved"));
+      await viewProfile();
+      window.scrollTo(0, 0);
+    } catch (err) { document.getElementById("profError").textContent = err.message; }
+  };
+}
+
+// ---------- панель учителя (v1.8) ----------
+const kb = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} ${t("unit.mb")}` : `${Math.max(1, Math.round(n / 1024))} ${t("unit.kb")}`;
+const accCell = a => a === null || a === undefined ? `<span class="muted">—</span>`
+  : `<span class="acc ${a >= .8 ? "good" : a >= .5 ? "mid" : "low"}">${pct(a)}</span>`;
+
+async function viewTeacher() {
+  await refreshBoot();
+  const b = state.boot;
+  if (!b.host.is_host) {
+    app.innerHTML = `<div class="card empty"><h2>🧑‍🏫 ${t("nav.teacher")}</h2>
+      <p>${b.host.server ? t("set.teacher_note") : t("set.host_note")}</p><a class="btn" href="#/settings">${t("nav.settings")}</a></div>`;
+    return;
+  }
+  const o = await api("/api/admin/overview");
+  const sum = o.summary, db = o.db;
+  const kpi = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
+  app.innerHTML = `<div class="page-head"><div><h1>🧑‍🏫 ${t("nav.teacher")}</h1><p class="muted">${t("adm.subtitle")}</p></div>
+      <div class="row"><button class="btn" id="csvAll">⬇ ${t("set.csv_all")}</button></div></div>
+    <div class="kpis kpis-4">${kpi(sum.players, t("adm.players"))}${kpi(sum.active, t("adm.active"))}${kpi(sum.games, t("kpi.games"))}${kpi(sum.accuracy === null ? "—" : pct(sum.accuracy), t("kpi.accuracy"))}</div>
+    <div class="card">
+      <div class="row adm-tools">
+        <input class="input grow" id="admSearch" type="search" placeholder="${t("adm.search")}" aria-label="${t("adm.search")}">
+        <select class="input" id="admGroup" aria-label="${t("prof.group")}"><option value="">${t("adm.all_groups")}</option>
+          ${o.groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("")}<option value="-">${t("adm.no_group")}</option></select>
+        <select class="input" id="admSort" aria-label="${t("adm.sort")}">
+          ${[["name", "adm.sort_name"], ["last", "adm.sort_last"], ["games", "adm.sort_games"], ["accuracy", "adm.sort_accuracy"], ["best", "adm.sort_best"]]
+            .map(([k, key]) => `<option value="${k}">${t(key)}</option>`).join("")}</select>
+      </div>
+      <div class="table-wrap"><table class="table adm-table" id="admTable"></table></div>
+    </div>
+    <div class="card db-card"><h2>🗄️ ${t("adm.db")}</h2>
+      <div class="db-grid">
+        <div><small>${t("adm.db_state")}</small><b class="${db.integrity === "ok" ? "ok-text" : "bad-text"}">${db.integrity === "ok" ? "✓ " + t("adm.db_ok") : "⚠ " + esc(db.integrity)}</b></div>
+        <div><small>${t("adm.db_schema")}</small><b>v${db.schema}</b></div>
+        <div><small>${t("adm.db_size")}</small><b>${db.size ? kb(db.size) : "—"}</b></div>
+        <div><small>${t("adm.db_rows")}</small><b>${fmtNum(db.sessions)} / ${fmtNum(db.answers)}</b></div>
+      </div>
+      <p class="muted small">${t("adm.db_note")}</p>
+      ${db.backups.length ? `<details><summary>${t("adm.backups", { n: db.backups.length })}</summary><ul class="backups">${db.backups.map(x => `<li>${esc(x.file)} <span class="muted">${kb(x.size)}</span></li>`).join("")}</ul></details>` : ""}
+      <div class="row" style="margin-top:12px"><button class="btn" id="backupNow">💾 ${t("adm.backup_now")}</button>
+        <button class="btn" id="dbDownload">⬇ ${t("adm.db_download")}</button></div></div>`;
+
+  const rows = o.players;
+  const render = () => {
+    const q = document.getElementById("admSearch").value.trim().toLowerCase();
+    const g = document.getElementById("admGroup").value, sort = document.getElementById("admSort").value;
+    const list = rows.filter(r => (!q || r.player.toLowerCase().includes(q)) && (!g || (g === "-" ? !r.group : r.group === g)));
+    const by = {
+      name: (a, c) => a.player.localeCompare(c.player, "ru"), games: (a, c) => c.games - a.games,
+      last: (a, c) => (c.last_played || c.last_seen || "").localeCompare(a.last_played || a.last_seen || ""),
+      accuracy: (a, c) => (c.accuracy ?? -1) - (a.accuracy ?? -1), best: (a, c) => c.best_score - a.best_score,
+    };
+    list.sort(by[sort]);
+    document.getElementById("admTable").innerHTML = list.length ? `<thead><tr><th>${t("col.player")}</th><th>${t("prof.group")}</th><th>${t("adm.level")}</th>
+        <th>${t("col.games")}</th><th>${t("col.accuracy")}</th><th>${t("col.best")}</th><th>${t("adm.last")}</th><th></th></tr></thead><tbody>
+      ${list.map(r => `<tr><td><span class="who">${avaHtml(r.player, r.avatar)}<b>${esc(r.player)}</b></span></td><td>${r.group ? `<span class="badge">${esc(r.group)}</span>` : `<span class="muted">—</span>`}</td>
+        <td>${r.level}</td><td>${r.games}</td><td>${accCell(r.accuracy)}</td><td>${r.best_score}</td><td>${fmtDate(r.last_played || r.last_seen)}</td>
+        <td><button class="btn small-btn" data-open="${esc(r.player)}">${t("adm.open")}</button></td></tr>`).join("")}</tbody>`
+      : `<tr><td class="empty">${t("adm.nobody")}</td></tr>`;
+    app.querySelectorAll("[data-open]").forEach(btn => btn.onclick = () => openStudent(btn.dataset.open));
+  };
+  ["admSearch", "admGroup", "admSort"].forEach(id => document.getElementById(id).oninput = render);
+  render();
+  document.getElementById("csvAll").onclick = () => downloadFile(`/api/export.csv?all=1&p=${encodeURIComponent(b.player)}`, "qazaqgeo_results.csv");
+  document.getElementById("dbDownload").onclick = () => downloadFile("/api/admin/stats.db", "qazaqgeo_stats.db");
+  document.getElementById("backupNow").onclick = async () => {
+    try { await api("/api/admin/backup", {}); toast(t("adm.backup_done")); viewTeacher(); } catch (e) { toast(e.message, "error"); }
+  };
+}
+
+async function openStudent(name) {
+  let p;
+  try { p = await api("/api/admin/player?name=" + encodeURIComponent(name)); } catch (e) { return toast(e.message, "error"); }
+  const body = `<div class="student-head">${avaHtml(p.player, p.avatar, "ava big")}<div><b>${esc(p.player)}</b>
+      <div class="muted small">${p.group ? esc(p.group) + " · " : ""}${t("prof.level", { n: p.level.level })} · ${t("adm.last")}: ${fmtDate(p.last_seen)}</div></div></div>
+    ${profileKpis(p)}
+    <h3>${t("stats.by_topic")}</h3>${topicBars(p.topics)}
+    ${p.weak_regions.length ? `<h3>${t("stats.weak")}</h3><p>${p.weak_regions.map(w => `${esc(w.name)} <span class="muted small">(${t("stats.errors", { p: pct(w.error_rate) })})</span>`).join(", ")}</p>` : ""}
+    ${p.history.length ? `<h3>${t("stats.history")}</h3><table class="table">${p.history.map(x => `<tr><td>${fmtDate(x.played_at)}</td><td>${esc(x.mode_name)}</td><td><b>${x.score}</b></td><td>${x.correct}/${x.total}</td></tr>`).join("")}</table>` : `<p class="muted">${t("stats.no_games")}</p>`}`;
+  const act = await modal(t("adm.student"), body, [
+    { text: t("adm.set_group"), value: "group" }, { text: t("adm.rename"), value: "rename" },
+    { text: t("btn.reset"), danger: true, value: "reset" }, { text: t("btn.delete"), danger: true, value: "delete" },
+    { text: t("btn.ok"), primary: true, value: null }]);
+  const run = async (action, value) => {
+    try { await api("/api/admin/player", { name: p.player, action, value }); toast(t("adm.done")); } catch (e) { toast(e.message, "error"); }
+    if (action === "delete" && p.player === state.boot.player) { forgetPlayer(); return; }
+    if (action === "rename" && p.player === state.boot.player) store.set(value);
+    viewTeacher();
+  };
+  if (act === "group" || act === "rename") {
+    const cur = act === "group" ? p.group : p.player;
+    const v = await modal(act === "group" ? t("adm.set_group") : t("adm.rename"),
+      `<input class="input" id="admValue" maxlength="40" style="width:100%" value="${esc(cur)}" aria-label="${act === "group" ? t("prof.group") : t("prof.name")}">`,
+      [{ text: t("btn.cancel"), value: false }, { text: t("prof.save"), primary: true, value: true }]);
+    const input = document.getElementById("admValue");
+    if (v) run(act, input.value);
+  } else if (act === "reset") {
+    if (await confirmBox(t("stats.reset_q"), t("adm.reset_text", { name: p.player }), t("btn.reset"))) run("reset");
+  } else if (act === "delete") {
+    if (await confirmBox(t("set.delete_q"), t("set.delete_text", { name: p.player }), t("btn.delete"))) run("delete");
+  }
 }
 
 // ---------- установка как приложение (PWA) ----------

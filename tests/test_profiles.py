@@ -86,7 +86,7 @@ class MigrationTests(unittest.TestCase):
         self.assertIsNone(st.auto_backup(today="2026-12-01"), "вторая копия за день не нужна")
         for day in range(2, 12):
             st.auto_backup(keep=7, today=f"2026-12-{day:02d}")
-        names = [b["file"] for b in st.backups()]
+        names = sorted((b["file"] for b in st.backups()), reverse=True)
         self.assertEqual(len(names), 7)
         self.assertEqual(names[0], "stats-2026-12-11.db")
         copy = StatsStore(st.backup_dir() / names[0])
@@ -214,8 +214,7 @@ class ServiceProfileTests(unittest.TestCase):
         self.s.admin_action("Ученик 2", "delete")
         self.assertNotIn("Ученик 2", self.s.stats.players())
         info = self.s.admin_backup()
-        self.assertTrue(any(b["file"].startswith("manual-") for b in info["backups"]) or
-                        list((self.tmp / "backups").glob("manual-*.db")))
+        self.assertTrue(any(b["file"].startswith("manual-") for b in info["backups"]))
         for bad in (lambda: self.s.admin_action("Никто", "reset"), lambda: self.s.admin_action("Учитель", "drop"),
                     lambda: self.s.admin_player("Никто")):
             with self.assertRaises(ApiError):
