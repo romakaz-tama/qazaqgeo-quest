@@ -819,6 +819,57 @@ function travelBar(tr) {
   return `<div class="travel-bar"><b>🧭 ${t("travel.stop", { n: tr.stop, total: tr.total })}</b><div class="travel-steps">${steps.join("<i>→</i>")}</div></div>`;
 }
 
+// ---------- грамота (идея 5 из PLAN.md): SVG в браузере → PNG без сторонних библиотек ----------
+const certificateEarned = r => r.players.length === 1 && r.players[0].answered >= 15 && r.players[0].accuracy >= 0.9;
+
+function certificateSvg(r) {
+  const p = r.players[0], W = 1200, H = 850;
+  const date = new Date().toLocaleDateString(lang.get() === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" });
+  const result = t("cert.result", { mode: r.mode_name, n: p.correct, total: p.answered, p: pct(p.accuracy), score: p.score });
+  // Орнамент по углам — простые «рога» (қошқар мүйіз) из кривых Безье
+  const horn = (x, y, sx, sy) => `<path transform="translate(${x} ${y}) scale(${sx} ${sy})" d="M0 0 C40 0 60 20 60 50 C60 75 40 85 25 75 C12 66 18 48 32 50" fill="none" stroke="#f2b705" stroke-width="6" stroke-linecap="round"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="${W}" height="${H}" fill="#fffdf6"/>
+  <rect x="24" y="24" width="${W - 48}" height="${H - 48}" fill="none" stroke="#00a3c4" stroke-width="10" rx="18"/>
+  <rect x="46" y="46" width="${W - 92}" height="${H - 92}" fill="none" stroke="#f2b705" stroke-width="3" rx="12"/>
+  ${horn(70, 70, 1, 1)}${horn(W - 70, 70, -1, 1)}${horn(70, H - 70, 1, -1)}${horn(W - 70, H - 70, -1, -1)}
+  <circle cx="${W / 2}" cy="150" r="56" fill="#f2b705"/>
+  ${Array.from({ length: 32 }, (_, i) => { const a = i * Math.PI / 16; return `<line x1="${W / 2 + 64 * Math.cos(a)}" y1="${150 + 64 * Math.sin(a)}" x2="${W / 2 + 80 * Math.cos(a)}" y2="${150 + 80 * Math.sin(a)}" stroke="#f2b705" stroke-width="4"/>`; }).join("")}
+  <text x="${W / 2}" y="310" text-anchor="middle" font-size="76" font-weight="700" fill="#00708a" letter-spacing="8">${esc(t("cert.title"))}</text>
+  <text x="${W / 2}" y="375" text-anchor="middle" font-size="28" fill="#5f707a">${esc(t("cert.awarded"))}</text>
+  <text x="${W / 2}" y="455" text-anchor="middle" font-size="60" font-weight="700" fill="#17262e">${esc(p.name)}</text>
+  <line x1="${W / 2 - 300}" y1="480" x2="${W / 2 + 300}" y2="480" stroke="#dbe5ea" stroke-width="3"/>
+  <text x="${W / 2}" y="540" text-anchor="middle" font-size="30" fill="#17262e">${esc(t("cert.for"))}</text>
+  <text x="${W / 2}" y="590" text-anchor="middle" font-size="26" fill="#5f707a">${esc(result)}</text>
+  <text x="160" y="${H - 125}" font-size="24" fill="#5f707a">${esc(date)}</text>
+  <text x="${W - 160}" y="${H - 125}" text-anchor="end" font-size="28" font-weight="700" fill="#00a3c4">QazaqGeo <tspan fill="#f2b705">Quest</tspan></text>
+</svg>`;
+}
+
+async function showCertificate(r) {
+  const svg = certificateSvg(r);
+  const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  const res = await modal(t("cert.title"), `<img class="cert-img" src="${url}" alt="${t("cert.title")}"><p class="muted small">${t("cert.note")}</p>`,
+    [{ text: t("btn.cancel"), value: null }, { text: t("cert.download"), primary: true, value: "png" }]);
+  if (res !== "png") return;
+  const save = (href, ext) => {
+    const a = document.createElement("a");
+    a.download = `qazaqgeo-gramota-${r.players[0].name}.${ext}`;
+    a.href = href;
+    a.click();
+  };
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = 1200; c.height = 850;
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    try { save(c.toDataURL("image/png"), "png"); }
+    catch { save(url, "svg"); }            // старый Safari не даёт снять PNG с SVG — отдаём сам SVG
+  };
+  img.onerror = () => save(url, "svg");
+  img.src = url;
+}
+
 // ---------- результаты ----------
 function ring(value) {
   const r = 62, c = 2 * Math.PI * r;
@@ -850,6 +901,7 @@ async function viewResults() {
           <p><b>${verdict(p.accuracy)}</b></p>`}
       </div></div>
       <div class="row" style="margin-top:18px"><button class="btn primary" id="again">${t("res.again")}</button>
+        ${certificateEarned(r) ? `<button class="btn gold" id="cert">${t("cert.btn")}</button>` : ""}
         <a class="btn" href="#/stats">${t("nav.stats")}</a><a class="btn" href="#/menu">${t("btn.menu")}</a></div></div>
     ${r.travel ? `<h2 style="margin-top:24px">🧭 ${t("travel.route", { km: fmtNum(r.travel.km) })}</h2>
       <p class="muted">${r.travel.route.map(s => esc(s.name)).join(" → ")}</p><div class="card" id="routeMap"></div>` : ""}
@@ -860,6 +912,7 @@ async function viewResults() {
       <tr>${duel ? `<th>${t("col.player")}</th>` : ""}<th>${t("col.question")}</th><th>${t("col.given")}</th><th>${t("col.answer")}</th></tr>
       ${r.mistakes.map(m => `<tr>${duel ? `<td>${esc(m.player)}</td>` : ""}<td>${esc(m.question)}<div class="muted small">${esc(m.explanation)}</div></td>
         <td style="color:var(--bad)">${esc(m.given)}</td><td style="color:var(--ok)"><b>${esc(m.answer)}</b></td></tr>`).join("")}</table></div>` : ""}`;
+  document.getElementById("cert")?.addEventListener("click", () => showCertificate(r));
   document.getElementById("again").onclick = () => startGame(r.mode, r.category, duel ? r.players.map(x => x.name) : null, state.lastOpts || {});
   if (r.travel) {
     await loadMap();

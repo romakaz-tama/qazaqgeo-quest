@@ -169,6 +169,20 @@ with sync_playwright() as p:
     assert page.locator("#routeMap .route-stop").count() == 5, "на итоговой карте 5 остановок"
     page.locator("#routeMap").scroll_into_view_if_needed(); shot(page, "10c_travel_results")
     assert route_shot, "на карте во время игры видна линия маршрута"
+    # ежедневный челлендж без ошибок → кнопка «Получить грамоту» (ответы подсказывает сам сервер теста)
+    page.goto(BASE + "#/menu"); page.wait_for_selector("[data-mode=daily]"); page.click("[data-mode=daily]")
+    while True:
+        page.wait_for_selector(".question .options")
+        live = next(g for g in service.games.values() if not g["session"].finished)
+        answer = live["session"].current_question.answer
+        page.evaluate("a => [...document.querySelectorAll('.option')].find(b => b.dataset.value === a).click()", answer)
+        page.wait_for_selector("#next")
+        label = page.inner_text("#next")
+        page.keyboard.press("Enter")
+        if "Результаты" in label: break
+    page.wait_for_selector("#cert"); page.click("#cert"); page.wait_for_selector(".cert-img")
+    time.sleep(0.3); shot(page, "10d_certificate")
+    page.keyboard.press("Escape")
     # тема
     begin("category", cat="history"); page.click(".modal-actions .btn.primary")
     page.wait_for_selector(".question .meta:has-text('История')"); shot(page, "11_category")
