@@ -358,6 +358,16 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px; outline: none; }
   .topnav { display: none; }
 }
 @media (max-width: 600px) {
+  /* шапка на телефоне: кнопка языка, «?» и игрок должны поместиться рядом с логотипом */
+  .topbar { gap: 10px; padding-left: 12px; padding-right: 12px; }
+  .brand { font-size: 16px; gap: 8px; flex-shrink: 0; }
+  .topbar-right { gap: 6px; min-width: 0; }
+  .player-chip { min-width: 0; padding-right: 8px; }
+  .player-chip .name { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 420px) {
+  .player-chip { padding: 4px; }               /* на узком телефоне — только кружок с буквой имени */
+  .player-chip .name { display: none; }
   .hud { padding: 10px 12px; border-radius: 0 0 var(--radius) var(--radius); margin: -4px -16px 12px; border-top: 0; }
   .hud-row { gap: 12px; }
   .hud-count b, .hud-score b { font-size: 22px; }

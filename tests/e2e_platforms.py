@@ -177,7 +177,8 @@ with sync_playwright() as p:
         phone.fill("#playerName", "Аружан")
         phone.click("button[type=submit]")
         phone.wait_for_selector(".hero")
-        check("Аружан" in phone.inner_text("header"), "на телефоне свой игрок")
+        # на узком телефоне в шапке только кружок с буквой, полное имя — в подписи кнопки игрока
+        check("Аружан" in (phone.get_attribute("#playerChip", "aria-label") or ""), "на телефоне свой игрок")
 
         teacher.goto(LOCAL + "#/menu")
         teacher.wait_for_selector(".hero")

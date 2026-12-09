@@ -135,6 +135,7 @@ function updateHeader() {
   chip.hidden = !logged;
   if (logged) chip.innerHTML = `<span class="ava">${esc(b.player[0].toUpperCase())}</span><span class="name">${esc(b.player)}</span>`;
   chip.title = t("player.change");
+  chip.setAttribute("aria-label", logged ? `${t("player.change")}: ${b.player}` : t("player.change"));   // имя видно и там, где оно скрыто (узкий телефон)
   const route = location.hash.split("?")[0];
   document.querySelectorAll(".topnav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === route));
 }
