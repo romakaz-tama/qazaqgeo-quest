@@ -266,7 +266,9 @@ class WebTests(unittest.TestCase):
         self.assertEqual(body, JPEG)
         _, game = self.post("/api/game/start", {"mode": "photo"})
         photo_q = [q for q in self.service.generator.photo_questions()]
-        self.assertEqual(len(photo_q), 2 * st["total"], "по каждому фото — два задания")
+        usable = [pid for pid in self.service.repo.photos if self.service.repo.quiz_photo(pid)]
+        self.assertLess(len(usable), st["total"], "снимки из космоса в задания не попадают")
+        self.assertEqual(len(photo_q), 2 * len(usable), "по каждому подходящему фото — два задания")
         q = self.service._question_dict(photo_q[0])
         self.assertTrue(q["image"].startswith("/images/"))
         self.assertIn("Wikimedia Commons", q["credit"])
