@@ -23,6 +23,7 @@ MODE_TIMED = "timed"          # на время
 MODE_DUEL = "duel"            # два игрока
 MODE_REVIEW = "review"        # повторение слабых регионов
 MODE_DAILY = "daily"          # ежедневный челлендж
+MODE_TRAVEL = "travel"        # путешествие: маршрут из 5 остановок (core/journey.py)
 
 MODE_NAMES = {
     MODE_MIXED: "Викторина: всё вперемешку",
@@ -33,6 +34,7 @@ MODE_NAMES = {
     MODE_DUEL: "Дуэль",
     MODE_REVIEW: "Работа над ошибками",
     MODE_DAILY: "Ежедневный челлендж",
+    MODE_TRAVEL: "Путешествие по Казахстану",
 }
 
 

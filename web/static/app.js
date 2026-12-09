@@ -122,7 +122,7 @@ function beep(ok) {
 // Справка: тексты на выбранном языке берутся из словаря (i18n.js)
 const KBD = k => `<span class="kbd">${k}</span>`;
 const helpHtml = () => `<div class="help"><ol>
-${["help.map", "help.reference", "help.quiz", "help.find", "help.timed", "help.duel", "help.review", "help.points"]
+${["help.map", "help.reference", "help.quiz", "help.find", "help.timed", "help.duel", "help.review", "help.travel", "help.points"]
   .map(k => `<li>${t(k, { k1: KBD("1"), k4: KBD("4"), enter: KBD("Enter") })}</li>`).join("\n")}
 </ol><p class="muted small" style="margin-top:12px">${t("help.f1", { f1: KBD("F1") })}</p></div>`;
 
@@ -233,6 +233,7 @@ async function viewMenu() {
     ${tile("#", "📚", "tile.category", false, 'data-mode="category"')}
     ${tile("#", "📍", "tile.map_quiz", false, 'data-mode="map"')}
     ${tile("#", "📷", "tile.photo", false, 'data-mode="photo"')}
+    ${tile("#", "🧭", "tile.travel", false, 'data-mode="travel"')}
   </div></div>
   <div class="menu-section"><h2>${t("menu.compete")}</h2><div class="tiles">
     ${tile("#", "⏱️", "tile.timed", true, 'data-mode="timed"')}
@@ -260,6 +261,7 @@ const chosen = name => +document.querySelector(`#modalBody input[name="${name}"]
 
 async function chooseGame(mode) {
   if (mode === "daily") return startGame("daily");         // одинаковые 15 вопросов для всех
+  if (mode === "travel") return startGame("travel");       // маршрут: 5 остановок × 3 задания
   const st = state.boot.settings, ch = st.choices;
   let body = "";
   if (mode === "category") {
@@ -442,6 +444,16 @@ function createMap(container, opts) {
       svg.querySelectorAll(".city-dot").forEach(c => { const v = values[c.dataset.id]; c.style.fill = v === undefined ? "" : color(v); });
     },
     lock() { locked = true; wrap.classList.add("locked"); },
+    /** Линия маршрута «Путешествия»: stops = [{number, name, x, y}] в координатах карты. */
+    route(stops) {
+      svg.querySelector(".route")?.remove();
+      if (!stops.length) return;
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("class", "route");
+      g.innerHTML = (stops.length > 1 ? `<polyline points="${stops.map(s => `${s.x},${s.y}`).join(" ")}"/>` : "") +
+        stops.map(s => `<g class="route-stop"><circle cx="${s.x}" cy="${s.y}" r="9"/><text x="${s.x}" y="${s.y + 4}">${s.number}</text><title>${esc(s.name)}</title></g>`).join("");
+      svg.appendChild(g);
+    },
   };
   ctl.setPlaces(opts.places || []);
   return ctl;
@@ -713,7 +725,7 @@ async function viewQuiz() {
     if (!q || g.finished) return finish();
     answered = false;
     syncTopbar();
-    app.innerHTML = `<div class="hud" id="hud">${hudHtml(g)}</div>
+    app.innerHTML = `<div class="hud" id="hud">${hudHtml(g)}</div>${travelBar(g.travel)}
       <div class="card question">
         <div class="meta"><span><span class="dot" style="background:${CAT_COLORS[q.category]}"></span>${esc(q.category_label)}</span>
           <span class="stars" title="${t("quiz.difficulty", { n: q.difficulty, points: [10, 15, 20][q.difficulty - 1] })}">${"★".repeat(q.difficulty)}${"☆".repeat(3 - q.difficulty)}</span>
@@ -727,6 +739,7 @@ async function viewQuiz() {
     const area = document.getElementById("answerArea");
     if (q.kind === "map") {
       const ctl = createMap(area, { labels: false, onRegion: id => submit(id, { map: ctl }) });
+      if (g.travel) ctl.route(g.travel.visited);
       area.insertAdjacentHTML("beforeend", `<p class="muted small" style="margin-top:8px">${t("quiz.map_hint")}</p>`);
     } else {
       area.innerHTML = `<div class="options">${q.options.map((o, i) =>
@@ -794,6 +807,18 @@ async function viewQuiz() {
   render();
 }
 
+/** Полоса маршрута над вопросом: пройденные остановки по именам, текущая — «?». */
+function travelBar(tr) {
+  if (!tr) return "";
+  const steps = [];
+  for (let n = 1; n <= tr.total; n++) {
+    const s = tr.visited.find(v => v.number === n);
+    steps.push(s ? `<span class="travel-step done" title="${esc(s.name)}">✓ ${esc(s.name)}</span>`
+      : `<span class="travel-step ${n === tr.stop ? "now" : ""}">${n === tr.stop ? "📍 " : ""}${n}</span>`);
+  }
+  return `<div class="travel-bar"><b>🧭 ${t("travel.stop", { n: tr.stop, total: tr.total })}</b><div class="travel-steps">${steps.join("<i>→</i>")}</div></div>`;
+}
+
 // ---------- результаты ----------
 function ring(value) {
   const r = 62, c = 2 * Math.PI * r;
@@ -826,6 +851,8 @@ async function viewResults() {
       </div></div>
       <div class="row" style="margin-top:18px"><button class="btn primary" id="again">${t("res.again")}</button>
         <a class="btn" href="#/stats">${t("nav.stats")}</a><a class="btn" href="#/menu">${t("btn.menu")}</a></div></div>
+    ${r.travel ? `<h2 style="margin-top:24px">🧭 ${t("travel.route", { km: fmtNum(r.travel.km) })}</h2>
+      <p class="muted">${r.travel.route.map(s => esc(s.name)).join(" → ")}</p><div class="card" id="routeMap"></div>` : ""}
     ${r.achievements.length ? `<h2 style="margin-top:24px">${t("res.new_ach")}</h2><div class="ach-list">${r.achievements.map(a =>
       `<div class="ach"><span class="big">${a.icon}</span><div><b>${esc(a.title)}</b><small>${esc(a.description)}</small></div></div>`).join("")}</div>` : ""}
     <h2 style="margin-top:24px">${r.mistakes.length ? t("res.mistakes", { n: r.mistakes.length }) : t("res.no_mistakes") + " 🎉"}</h2>
@@ -834,6 +861,12 @@ async function viewResults() {
       ${r.mistakes.map(m => `<tr>${duel ? `<td>${esc(m.player)}</td>` : ""}<td>${esc(m.question)}<div class="muted small">${esc(m.explanation)}</div></td>
         <td style="color:var(--bad)">${esc(m.given)}</td><td style="color:var(--ok)"><b>${esc(m.answer)}</b></td></tr>`).join("")}</table></div>` : ""}`;
   document.getElementById("again").onclick = () => startGame(r.mode, r.category, duel ? r.players.map(x => x.name) : null, state.lastOpts || {});
+  if (r.travel) {
+    await loadMap();
+    const ctl = createMap(document.getElementById("routeMap"), { labels: true });
+    ctl.lock();
+    ctl.route(r.travel.route);
+  }
 }
 
 // ---------- статистика ----------

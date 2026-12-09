@@ -21,6 +21,7 @@
   (ручные + автоматические вопросы, адаптивный выбор), `quiz_engine` (сессия, баллы, серии, таймер),
   `stats_store` (SQLite: игроки, сессии, ответы, достижения, настройки), `achievements`, `photos`,
   `neural` (нейросеть 18→12→1 на чистом Python: шанс верного ответа, подбор вопросов, карта знаний),
+  `journey` (режим «Путешествие»: маршрут из 5 остановок, 3 задания на каждой; будущие остановки браузеру не отдаются),
   `geo` (проекция, точка в многоугольнике), `map_svg` (контуры карты для SVG), `config` (пути на всех ОС).
 - Язык интерфейса ru/kk (v1.7, `docs/KAZAKH.md`): `web/static/i18n.js` — словарь `DICT` «ключ → [ru, kk]» (между
   метками DICT-START/END чистый JSON — его читает тест), `t(key, vars)`, язык в `localStorage` `qg.lang`; в `app.js`
@@ -44,7 +45,7 @@
 ## Команды
 ```
 python main.py                          # запуск (Windows: run.bat; macOS: run.command; Linux: ./run.sh)
-python -m unittest discover tests -v    # 170 автотестов, должны проходить на Python 3.11–3.13
+python -m unittest discover tests -v    # 176 автотестов, должны проходить на Python 3.11–3.13
 python tests/e2e_browser.py             # все экраны в Chromium + скриншоты в docs/screenshots
 python tests/e2e_platforms.py           # компьютер, планшет, Android, iPhone, режим класса
 python tools/validate_data.py           # проверка JSON, координат по границам, фото

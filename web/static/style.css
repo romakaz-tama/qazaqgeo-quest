@@ -446,3 +446,17 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px; outline: none; }
 .install-slot:not(:empty) { margin-top: 14px; }
 .install-btn { border-color: var(--sky); color: var(--sky-dark); }
 ol.steps { padding-left: 22px; line-height: 1.7; }
+
+/* ---------- режим «Путешествие»: полоса маршрута и линия на карте ---------- */
+.travel-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 0 0;
+  padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.travel-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 14px; }
+.travel-steps i { color: var(--muted); font-style: normal; }
+.travel-step { padding: 2px 9px; border-radius: 999px; background: var(--line); }
+.travel-step.done { background: rgba(35, 144, 90, .14); color: var(--ok); }
+.travel-step.now { background: var(--sky); color: #fff; font-weight: 600; }
+.route polyline { fill: none; stroke: #e0482f; stroke-width: 3; stroke-dasharray: 8 5;
+  stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.route-stop circle { fill: #e0482f; stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.route-stop text { fill: #fff; font-size: 11px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+#routeMap { padding: 6px; }

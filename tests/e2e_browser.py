@@ -147,6 +147,28 @@ with sync_playwright() as p:
     page.click("#stop"); page.click(".modal-actions .btn.danger"); page.wait_for_selector(".result-hero")
     play(lambda: (begin("map", ext=1), page.click(".modal-actions .btn.primary")), "09_map_quiz")
     play(lambda: (begin("photo"), page.click(".modal-actions .btn.primary")), "10_photo_quiz")
+    # путешествие: 5 остановок × 3 задания, на карте — линия пройденного маршрута
+    page.goto(BASE + "#/menu"); page.wait_for_selector("[data-mode=travel]"); page.click("[data-mode=travel]")
+    page.wait_for_selector(".travel-bar"); shot(page, "10a_travel_question")
+    assert "/15" in page.inner_text(".hud-count"), "в путешествии 15 заданий"
+    route_shot = False
+    while True:
+        page.wait_for_selector(".question")
+        if page.locator(".options").count():
+            page.locator(".option").first.click()
+        else:
+            page.wait_for_selector(".map-wrap .region")
+            if not route_shot and page.locator(".route-stop").count() >= 2:
+                shot(page, "10b_travel_map"); route_shot = True
+            page.locator(".map-wrap .region").nth(3).click(force=True)
+        page.wait_for_selector("#next")
+        label = page.inner_text("#next")
+        page.keyboard.press("Enter")
+        if "Результаты" in label: break
+    page.wait_for_selector("#routeMap .route-stop")
+    assert page.locator("#routeMap .route-stop").count() == 5, "на итоговой карте 5 остановок"
+    page.locator("#routeMap").scroll_into_view_if_needed(); shot(page, "10c_travel_results")
+    assert route_shot, "на карте во время игры видна линия маршрута"
     # тема
     begin("category", cat="history"); page.click(".modal-actions .btn.primary")
     page.wait_for_selector(".question .meta:has-text('История')"); shot(page, "11_category")

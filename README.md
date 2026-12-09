@@ -54,7 +54,7 @@
 ```
 python main.py --lan --port 8765 --no-browser  # параметры запуска
 python main.py --server                        # режим сервера (Docker, Render, VPS)
-python -m unittest discover tests -v           # 170 автотестов: ядро, сервер, платформы, нейросеть, Docker, перевод
+python -m unittest discover tests -v           # 176 автотестов: ядро, сервер, платформы, нейросеть, Docker, перевод
 python tests/e2e_browser.py                    # все экраны в Chromium + скриншоты
 python tests/e2e_platforms.py                  # компьютер, планшет, Android, iPhone, режим класса
 python tools/validate_data.py                  # проверка данных, границ и фото
