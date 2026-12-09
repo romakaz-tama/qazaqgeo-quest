@@ -100,6 +100,8 @@ def device_flow(browser, label, ctx_options, base, name, touch):
           window.dispatchEvent(new PointerEvent('pointerup', {pointerId: 1, pointerType: 'touch'}));
           window.dispatchEvent(new PointerEvent('pointerup', {pointerId: 2, pointerType: 'touch'}));
         }""")
+        # карта перерисовывается в следующем кадре экрана (requestAnimationFrame) — ждём два кадра
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         after = page.get_attribute(".map-wrap svg", "viewBox")
         w0, w1 = float(before.split()[2]), float(after.split()[2])
         check(w1 < w0 / 2, f"масштаб двумя пальцами приближает карту ({w0:.0f} → {w1:.0f})")

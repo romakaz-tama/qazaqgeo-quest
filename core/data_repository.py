@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections import Counter
 import re
 import time
@@ -274,6 +275,16 @@ class DataRepository:
         """Перечитать папку images/ (после загрузки фото). На Windows время изменения папки
         обновляется с задержкой, поэтому одного сравнения времени недостаточно."""
         self._images_cache = (None, frozenset())
+
+    def photo_ids_on_disk(self) -> set:
+        """id мест, у которых фото уже лежит в images/. Папку читаем заново (без кэша) одним
+        запросом к диску — это быстрее, чем проверять тысячу файлов по одному."""
+        try:
+            names = [e.name for e in os.scandir(self.images_dir) if e.is_file()]
+        except OSError:
+            return set()
+        exts = {e.lower() for e in config.PHOTO_EXTENSIONS}
+        return {stem for stem, dot, ext in (n.rpartition(".") for n in names) if dot and f".{ext.lower()}" in exts}
 
     def photo_exists(self, place_id: str) -> bool:
         """Проверка прямо на диске, без кэша: для счётчика «загружено N из M» во время загрузки."""

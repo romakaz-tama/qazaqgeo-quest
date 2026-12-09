@@ -5,7 +5,7 @@
 "use strict";
 
 const app = document.getElementById("app");
-const state = { boot: null, map: null, game: null, result: null, lastPlaceId: null };
+const state = { boot: null, map: null, game: null, result: null, lastPlaceId: null, bootAt: 0 };
 const CAT_COLORS = { nature: "var(--c-nature)", history: "var(--c-history)", culture: "var(--c-culture)",
   economy: "var(--c-economy)", space: "var(--c-space)", geography: "var(--c-geography)" };
 
@@ -164,6 +164,7 @@ async function router() {
 
 async function refreshBoot() {
   state.boot = await api("/api/bootstrap");
+  state.bootAt = Date.now();
   store.set(state.boot.player);   // сервер подтвердил игрока (или профиль удалили на другом устройстве)
   updateHeader();
 }
@@ -202,8 +203,9 @@ async function viewLogin() {
 
 // ---------- меню ----------
 async function viewMenu() {
-  await refreshBoot();
-  const [stats, photos] = await Promise.all([api("/api/stats"), api("/api/photos")]);
+  // Сразу после запуска данные уже свежие — второй раз не запрашиваем; три запроса идут параллельно
+  const fresh = Date.now() - state.bootAt < 1000;
+  const [, stats, photos] = await Promise.all([fresh ? null : refreshBoot(), api("/api/stats"), api("/api/photos")]);
   const b = state.boot, tot = stats.totals;
   const tile = (href, ico, key, gold = false, attrs = "") =>
     `<a class="tile ${gold ? "gold" : ""}" href="${href}" ${attrs}><span class="ico">${ico}</span><span><b>${t(key)}</b><small>${t(key + ".text")}</small></span></a>`;
@@ -335,12 +337,23 @@ function createMap(container, opts) {
   container.appendChild(wrap);
   const svg = wrap.querySelector("svg"), hint = wrap.querySelector(".map-hint");
   let vb = { x: 0, y: 0, w: W, h: H }, locked = false;
-  const apply = () => {
+  // Перерисовка не чаще одного раза за кадр экрана: при перетаскивании браузер присылает
+  // pointermove чаще, чем успевает рисовать. Размеры тысяч точек пересчитываем только
+  // при смене масштаба (sizedFor), а не при каждом сдвиге карты.
+  let frame = 0, sizedFor = 0;
+  const apply = (force = false) => {
+    if (force === true) sizedFor = 0;
+    if (!frame) frame = requestAnimationFrame(draw);
+  };
+  const draw = () => {
+    frame = 0;
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     const k = W / vb.w;                      // размеры точек и подписей не растут при увеличении
+    if (k === sizedFor) return;
+    sizedFor = k;
     if (wrap.classList.contains("dense")) {               // тысячи сёл — простые мелкие точки
-      const dotR = 1.8 / Math.sqrt(k);
-      svg.querySelectorAll(".place-dot").forEach(c => c.setAttribute("r", dotR));
+      // радиус задаёт одна CSS-переменная: браузер не перебирает тысячи элементов из JavaScript
+      wrap.style.setProperty("--dot-r", `${1.8 / Math.sqrt(k)}px`);
     } else {                                              // булавки: масштаб, а не радиус
       const sc = 0.85 / Math.sqrt(k);
       svg.querySelectorAll(".place-dot").forEach(g => g.setAttribute("transform",
@@ -420,7 +433,7 @@ function createMap(container, opts) {
         ? `<circle class="place-dot" data-place="${p.id}" cx="${p.x}" cy="${p.y}" r="2" style="fill:${CAT_COLORS[p.category]}"><title>${esc(p.name)}</title></circle>`
         : `<g class="place-dot pin" data-place="${p.id}" data-x="${p.x}" data-y="${p.y}" style="color:${CAT_COLORS[p.category]}"><title>${esc(p.name)}</title>
             <path class="pin-body" d="${PIN_PATH}"/><use href="#glyph-${p.category}" x="-5.5" y="-20.1" width="11" height="11" class="pin-glyph"/></g>`).join("");
-      apply();
+      apply(true);
     },
     item(id) { return placeById[id]; },
     select(id) { svg.querySelectorAll(".region").forEach(p => p.classList.toggle("selected", p.dataset.id === id)); },
@@ -428,7 +441,7 @@ function createMap(container, opts) {
       svg.querySelectorAll(".place-dot").forEach(c => c.classList.toggle("active", c.dataset.place === id));
       const el = svg.querySelector(`.place-dot.active`);
       if (el && el.tagName === "g") el.parentNode.appendChild(el);   // выбранную булавку — поверх остальных
-      apply();
+      apply(true);
     },
     mark(id, cls) { svg.querySelector(`.region[data-id="${id}"]`)?.classList.add(cls); },
     /** Раскрасить регионы: values = {id: число от 0 до 1}, color(v) → цвет, text(v) → подсказка. */
