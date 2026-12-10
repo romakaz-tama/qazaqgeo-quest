@@ -250,6 +250,22 @@ class WebTests(unittest.TestCase):
         for p in m["places"]:
             self.assertTrue(0 <= p["x"] <= m["width"] and 0 <= p["y"] <= m["height"])
 
+    def test_gzip_only_when_browser_accepts_it(self):
+        import gzip
+        for path in ("/api/bootstrap", "/app.js"):
+            req = urllib.request.Request(self.base + path, headers={"Accept-Encoding": "gzip"})
+            with urllib.request.urlopen(req) as r:
+                self.assertEqual(r.headers["Content-Encoding"], "gzip")
+                packed = r.read()
+            with urllib.request.urlopen(self.base + path) as r:        # без заголовка — как раньше
+                self.assertIsNone(r.headers["Content-Encoding"])
+                plain = r.read()
+            self.assertEqual(gzip.decompress(packed), plain)
+            self.assertLess(len(packed), len(plain) / 2)
+        req = urllib.request.Request(self.base + "/api/health", headers={"Accept-Encoding": "gzip"})
+        with urllib.request.urlopen(req) as r:          # маленький ответ не сжимается; /api/health раньше давал 404
+            self.assertIsNone(r.headers["Content-Encoding"])
+
     def test_photo_download_and_serving(self):
         self.login()
         self.post("/api/photos/download")
@@ -266,7 +282,9 @@ class WebTests(unittest.TestCase):
         self.assertEqual(body, JPEG)
         _, game = self.post("/api/game/start", {"mode": "photo"})
         photo_q = [q for q in self.service.generator.photo_questions()]
-        self.assertEqual(len(photo_q), 2 * st["total"], "по каждому фото — два задания")
+        usable = [pid for pid in self.service.repo.photos if self.service.repo.quiz_photo(pid)]
+        self.assertLess(len(usable), st["total"], "снимки из космоса в задания не попадают")
+        self.assertEqual(len(photo_q), 2 * len(usable), "по каждому подходящему фото — два задания")
         q = self.service._question_dict(photo_q[0])
         self.assertTrue(q["image"].startswith("/images/"))
         self.assertIn("Wikimedia Commons", q["credit"])

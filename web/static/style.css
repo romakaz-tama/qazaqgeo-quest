@@ -425,7 +425,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px; outline: none; }
 .setup .grid-2 { margin-bottom: 4px; }
 
 /* ---------- расширенная база мест (v1.4) ---------- */
-.map-wrap.dense .place-dot { stroke-width: .5; }
+.map-wrap.dense .place-dot { stroke-width: .5; r: var(--dot-r, 2px); }
 .kk { color: var(--muted); font-size: .95rem; margin: -4px 0 6px; }
 .facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0; font-size: .85rem; color: var(--muted); }
 .facts div { display: flex; flex-direction: column; }
