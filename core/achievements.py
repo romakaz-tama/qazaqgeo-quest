@@ -4,8 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from .models import CATEGORY_NAMES
-from .question_generator import MODE_DAILY, MODE_DUEL, MODE_NAMES, MODE_TIMED
+from .models import CATEGORY_NAMES, KIND_MAP
+from .question_generator import MODE_DAILY, MODE_DUEL, MODE_NAMES, MODE_TIMED, MODE_TRAVEL
 from .quiz_engine import SessionSummary
 from .stats_store import StatsStore
 
@@ -40,6 +40,10 @@ ACHIEVEMENTS = [
                 lambda s, st, n: bool(s) and s.mode == MODE_DUEL),
     Achievement("daily", "Каждый день", "Пройти ежедневный челлендж", "📅",
                 lambda s, st, n: bool(s) and s.mode == MODE_DAILY),
+    Achievement("navigator", "Штурман", "Пройти путешествие и верно найти на карте все остановки", "🗺",
+                lambda s, st, n: bool(s) and s.mode == MODE_TRAVEL
+                and len([r for r in s.results if r.question.kind == KIND_MAP]) >= 5
+                and all(r.correct for r in s.results if r.question.kind == KIND_MAP)),
     Achievement("all_modes", "Универсал", "Сыграть во всех режимах", "🎓",
                 lambda s, st, n: len(st.modes_played()) >= len(MODE_NAMES)),
     Achievement("master", "Знаток Казахстана", "80% верных ответов во всех темах (от 5 ответов в каждой)", "🏆",
