@@ -1,4 +1,6 @@
-# Проверка на трёх ОС и трёх версиях Python при каждом push в GitHub.
+# Проверка на Windows и Linux с тремя версиями Python при каждом push в GitHub.
+# macOS убран 10.12.2026 по решению студента: раннеры macOS не запускались, проверить нечем.
+# Вернуть — добавить macos-latest в список os ниже.
 # Результаты видны на вкладке Actions репозитория.
 name: tests
 
@@ -9,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
         python: ["3.11", "3.12", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:

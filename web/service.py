@@ -587,8 +587,9 @@ class Service:
     def photos_status(self) -> dict:
         # Считаем прямо по файлам: загрузка идёт в другом потоке, а кэш списка папки может отстать
         # (на Windows время изменения папки обновляется с задержкой)
-        have = sum(1 for pid in self.repo.photos if self.repo.photo_exists(pid))
-        extra_have = sum(1 for pid in self.repo.extra_photos if self.repo.photo_exists(pid))
+        on_disk = self.repo.photo_ids_on_disk()
+        have = len(on_disk.intersection(self.repo.photos))
+        extra_have = len(on_disk.intersection(self.repo.extra_photos))
         job = self.photo_job
         report = job["report"]
         return {"have": have, "total": len(self.repo.photos), "running": job["running"],

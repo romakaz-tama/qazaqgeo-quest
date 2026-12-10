@@ -30,6 +30,32 @@ def region_at(shapes, lat, lon, regions):
     return None
 
 
+# Области, выделенные в 2022 году: в старых текстах Википедии место ещё «в Алматинской области»
+RENAMED_2022 = {("almaty_region", "zhetisu"), ("east_kz", "abai"), ("karaganda", "ulytau")}
+
+
+def check_extra_regions(repo, gen):
+    """Сверка региона места (по координатам) с областью, названной в описании из Википедии.
+    Расхождение — повод проверить место и, если нужно, добавить его в data/wikidata_fixes.json."""
+    stale, suspicious = 0, []
+    for p in repo.extra:
+        if not p.quiz or p.qid in repo.extra_fixes or p.kind in gen.WIDE_KINDS:
+            continue
+        named = repo.regions_named_in((p.description or p.summary)[:250])
+        if len(named) != 1 or named == {p.region_id}:
+            continue
+        if (next(iter(named)), p.region_id) in RENAMED_2022:
+            stale += 1
+        else:
+            suspicious.append((p, next(iter(named))))
+    print(f"\nРасширенная база: {len(repo.extra)} мест, ручных исправлений: {len(repo.extra_fixes)}")
+    print(f"  Описание по делению до 2022 года: {stale} (в объяснениях ответов такой текст не показывается)")
+    for p, rid in suspicious:
+        print(f"  ? {p.qid} {p.name}: по координатам {p.region_id}, в тексте — {rid}")
+    if not suspicious:
+        print("  Регионы мест совпадают с описаниями ✓")
+
+
 def main():
     try:
         repo = DataRepository().load()
@@ -63,6 +89,15 @@ def main():
     print(f"\nФото в photos.json: {len(repo.photos)} из {len(repo.places)} объектов")
     missing = [p.id for p in repo.places if repo.photo_for(p.id) is None]
     print(f"Скачано в images/: {len(repo.places) - len(missing)} (остальные: «Настройки → Загрузить фото»)")
+    for p in repo.places:
+        if p.also_in:
+            print(f"  {p.name}: также {', '.join(p.also_in)} (also_in)")
+    usable = sum(map(repo.photo_fits_quiz, repo.photos))
+    extra_usable = sum(map(repo.photo_fits_quiz, repo.extra_photos))
+    print(f"Фото для заданий: {usable} из {len(repo.photos)}, в расширенной базе — {extra_usable} "
+          f"из {len(repo.extra_photos)} (снимки из космоса, карты и повторы — только в карточках)")
+    if repo.extra:
+        check_extra_regions(repo, gen)
     print("\nДанные корректны ✓")
     return 0
 

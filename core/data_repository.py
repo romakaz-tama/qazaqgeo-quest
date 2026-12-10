@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
+from collections import Counter
+import re
 import time
 from pathlib import Path
 from typing import Optional
@@ -24,6 +27,12 @@ def _read_json(path: Path) -> dict:
         raise DataError(f"Ошибка JSON в {path.name}, строка {e.lineno}: {e.msg}") from e
 
 
+# Снимки из космоса и карты: на карточке они полезны, но по ним нельзя узнать место,
+# поэтому в заданиях «что на фото?» их не используем.
+NOT_A_VIEW = re.compile(r"Sentinel|Landsat|MODIS|ISS\d{3}|STS-?\d|(^|[_\W])map([_\W]|$)|карта|схема|location|\.svg$",
+                        re.IGNORECASE)
+
+
 class DataRepository:
     """Единая точка доступа к регионам, объектам и вопросам."""
 
@@ -40,7 +49,9 @@ class DataRepository:
         self.extra: list[Place] = []
         self.extra_photos: dict[str, PhotoCredit] = {}
         self.extra_meta: dict = {}
+        self.extra_fixes: dict = {}       # ручные исправления из data/wikidata_fixes.json
         self._images_cache = (None, frozenset())
+        self._shared_files: dict = {}
 
     # ---------- загрузка ----------
     def load(self) -> "DataRepository":
@@ -49,10 +60,18 @@ class DataRepository:
         self._load_questions()
         self._load_photos()
         self._load_extra()
+        # файлы Commons, подписанные сразу у нескольких мест одной базы
+        self._shared_files = {"main": self._repeated_files(self.photos),
+                              "extra": self._repeated_files(self.extra_photos)}
         problems = self.validate()
         if problems:
             raise DataError("Найдены ошибки в данных:\n- " + "\n- ".join(problems))
         return self
+
+    @staticmethod
+    def _repeated_files(credits: dict) -> set:
+        counts = Counter(c.file for c in credits.values())
+        return {f for f, n in counts.items() if n > 1}
 
     def _load_regions(self):
         raw = _read_json(self.data_dir / "regions.json")
@@ -77,7 +96,7 @@ class DataRepository:
                 category=o["category"], kind=o.get("kind", ""),
                 lat=float(o["lat"]), lon=float(o["lon"]),
                 description=o["description"], hint=o.get("hint", ""),
-                unesco=bool(o.get("unesco", False)),
+                unesco=bool(o.get("unesco", False)), also_in=tuple(o.get("also_in", ())),
             ))
         self._places_by_id = {p.id: p for p in self.places}
 
@@ -107,9 +126,15 @@ class DataRepository:
             return
         raw = _read_json(path)
         self.extra_meta = raw.get("_meta", {})
+        fixes_path = self.data_dir / "wikidata_fixes.json"
+        self.extra_fixes = _read_json(fixes_path).get("fixes", {}) if fixes_path.exists() else {}
         for o in raw.get("places", []):
+            fix = self.extra_fixes.get(o.get("qid", ""), {})
+            if fix.get("drop"):
+                continue
             self.extra.append(Place(
-                id=o["id"], name=o["name"], region_id=o["region_id"], category=o["category"],
+                id=o["id"], name=o["name"], region_id=fix.get("region_id", o["region_id"]),
+                category=o["category"], quiz=bool(fix.get("quiz", True)),
                 kind=o.get("kind", ""), lat=float(o["lat"]), lon=float(o["lon"]),
                 description=o.get("description", ""), hint="", source="wikidata",
                 group=o.get("group", "notable"), qid=o.get("qid", ""), wiki=o.get("wiki", ""),
@@ -144,6 +169,9 @@ class DataRepository:
             problems += p.problems()
             if p.region_id not in self._regions_by_id:
                 problems.append(f"Объект {p.id}: неизвестный регион {p.region_id}")
+            for rid in p.also_in:
+                if rid not in self._regions_by_id:
+                    problems.append(f"Объект {p.id}: неизвестный регион {rid} в also_in")
         q_ids = set()
         for q in self.questions:
             if q.id in q_ids:
@@ -162,6 +190,9 @@ class DataRepository:
             if p.region_id not in self._regions_by_id:
                 problems.append(f"wikidata_places.json: {p.id} — неизвестный регион {p.region_id}")
             problems += p.problems()
+        for qid, fix in self.extra_fixes.items():
+            if fix.get("region_id") and fix["region_id"] not in self._regions_by_id:
+                problems.append(f"wikidata_fixes.json: {qid} — неизвестный регион {fix['region_id']}")
         return problems
 
     # ---------- доступ ----------
@@ -193,6 +224,28 @@ class DataRepository:
         # основные объекты — первыми, дальше по алфавиту
         return sorted(result, key=lambda p: (not p.is_main, p.name))
 
+    # Новые области 2022 года в текстах Википедии пишут по-разному
+    _NEW_REGION_WORDS = {"zhetisu": ("Жетысуск", "Жетісу", "Жетысу"), "ulytau": ("Улытауск", "Ұлытау", "Улытау"),
+                         "abai": ("Абайск", "Абай")}
+
+    def regions_named_in(self, text: str) -> set:
+        """Какие области названы в тексте: «…в Узункольском районе Костанайской области» → {"kostanay"}.
+        Нужна, чтобы найти места, у которых регион по координатам расходится с описанием."""
+        if not getattr(self, "_region_patterns", None):
+            pats = {}
+            for r in self.regions:
+                if r.is_city:
+                    continue
+                words = self._NEW_REGION_WORDS.get(r.id)
+                if words:
+                    stem, *names = words
+                    pats[r.id] = re.compile(rf"{stem}\w* област|област\w* (?:{'|'.join(names)})\b")
+                else:
+                    stem = r.name.split()[0][:-2]          # «Костанайская» → «Костанайск»
+                    pats[r.id] = re.compile(rf"{stem}\w* област")
+            self._region_patterns = pats
+        return {rid for rid, pat in self._region_patterns.items() if pat.search(text or "")}
+
     def credit_for(self, place_id: str) -> Optional[PhotoCredit]:
         return self.photos.get(place_id) or self.extra_photos.get(place_id)
 
@@ -206,10 +259,32 @@ class DataRepository:
             self._images_cache = (stamp, frozenset(p.name for p in self.images_dir.iterdir()))
         return self._images_cache[1]
 
+    def photo_fits_quiz(self, place_id: str) -> bool:
+        """По фото можно задать вопрос: это не снимок из космоса и не карта, и тот же файл
+        Commons не подписан у другого места той же базы (иначе ответ был бы не однозначен)."""
+        base = "main" if place_id in self.photos else "extra"
+        credit = (self.photos if base == "main" else self.extra_photos).get(place_id)
+        return credit is not None and not NOT_A_VIEW.search(f"{credit.file} {credit.author}") \
+            and credit.file not in self._shared_files.get(base, ())
+
+    def quiz_photo(self, place_id: str) -> Optional[Path]:
+        """Путь к скачанному фото, подходящему для заданий «по фото»."""
+        return self.photo_for(place_id) if self.photo_fits_quiz(place_id) else None
+
     def refresh_images(self):
         """Перечитать папку images/ (после загрузки фото). На Windows время изменения папки
         обновляется с задержкой, поэтому одного сравнения времени недостаточно."""
         self._images_cache = (None, frozenset())
+
+    def photo_ids_on_disk(self) -> set:
+        """id мест, у которых фото уже лежит в images/. Папку читаем заново (без кэша) одним
+        запросом к диску — это быстрее, чем проверять тысячу файлов по одному."""
+        try:
+            names = [e.name for e in os.scandir(self.images_dir) if e.is_file()]
+        except OSError:
+            return set()
+        exts = {e.lower() for e in config.PHOTO_EXTENSIONS}
+        return {stem for stem, dot, ext in (n.rpartition(".") for n in names) if dot and f".{ext.lower()}" in exts}
 
     def photo_exists(self, place_id: str) -> bool:
         """Проверка прямо на диске, без кэша: для счётчика «загружено N из M» во время загрузки."""
