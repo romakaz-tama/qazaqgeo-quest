@@ -106,7 +106,7 @@ qazaqgeo/
 ├── run.bat, run_class.bat  запуск на Windows (обычный и режим класса)
 ├── run.command, run.sh     запуск на macOS и Linux
 ├── build_exe.bat, build.sh сборка программы без Python
-├── .github/workflows/      tests: Windows, macOS, Linux × Python 3.11–3.13, браузеры, Docker;
+├── .github/workflows/      tests: Windows, Linux × Python 3.11–3.13, браузеры, Docker;
 │                           release: сборка программ для 3 ОС по метке версии
 ├── core/                   логика: модели, данные, генератор вопросов, игра, статистика,
 │                           достижения, фото, геометрия, подготовка SVG-карты, нейросеть (neural.py)
