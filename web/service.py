@@ -5,6 +5,7 @@ HTTP-сервер (server.py) только принимает запросы и 
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import secrets
 import sqlite3
@@ -20,8 +21,11 @@ from core.map_svg import build_map, project_places
 from core.models import CATEGORY_NAMES, KIND_MAP, Question
 from core.neural import MIN_TRAINED, KnowledgeModel
 from core.photos import PhotoDownloader, download_url
+from core.geo import Projector
+from core.journey import build_route, journey_questions, route_json, route_length_km
+from core.map_svg import VIEW_H, VIEW_W
 from core.question_generator import (MODE_CATEGORY, MODE_DAILY, MODE_DUEL, MODE_NAMES, MODE_REVIEW,
-                                     MODE_TIMED, QuestionGenerator)
+                                     MODE_TIMED, MODE_TRAVEL, QuestionGenerator)
 from core.quiz_engine import InvalidAnswerError, QuizSession, SessionFinishedError
 from core.stats_store import AVATARS, StatsStore
 
@@ -41,6 +45,7 @@ class Service:
         self.stats = stats
         self.images_dir = images_dir
         self.generator = QuestionGenerator(repo)
+        self._id_salt = secrets.token_hex(8)      # для непрозрачных id вопросов (см. _question_dict)
         self.games: dict[str, dict] = {}
         self.lock = threading.RLock()          # сервер может обрабатывать запросы параллельно
         self.downloader_factory = downloader_factory
@@ -342,7 +347,14 @@ class Service:
         me = self.stats.player
         advisor = (lambda qs: self.brain.weights_for(me, qs)) if self.brain.ready else None
         time_limit = limit_min * 60 or None
-        if mode == MODE_DAILY:                       # одинаковый для всех: 15 вопросов, без таймера
+        travel = None
+        if mode == MODE_TRAVEL:                      # 5 остановок × 3 задания, линия маршрута на карте
+            route = build_route(self.repo, self.generator.rng)
+            pairs = journey_questions(self.generator, route)
+            questions = [q for _, q in pairs]
+            travel = {"route": route_json(route, Projector(VIEW_W, VIEW_H, padding=12)),
+                      "stops": [n for n, _ in pairs], "km": route_length_km(route)}
+        elif mode == MODE_DAILY:                       # одинаковый для всех: 15 вопросов, без таймера
             questions, time_limit = self.generator.daily(), None
         elif mode == MODE_TIMED:                     # вопросов столько, сколько успеете
             questions, time_limit = self.generator.build(mode, 400, region_error_rates=rates,
@@ -365,7 +377,7 @@ class Service:
             self.games = {gid: g for gid, g in self.games.items() if not g["session"].finished}
             self._prune_games()
             self.games[game_id] = {"created": time.monotonic(), "session": session, "category": category,
-                                   "saved": None,
+                                   "saved": None, "travel": travel,
                                    "owner": self.stats.player}
         return self.game_state(game_id)
 
@@ -379,7 +391,9 @@ class Service:
         return game
 
     def _question_dict(self, q: Question, player: str = "") -> dict:
-        d = {"id": q.id, "kind": q.kind, "text": q.text, "category": q.category,
+        # Внутренний id вида «auto_hint_balkhash» содержит ответ — браузеру отдаём только его отпечаток
+        public_id = hashlib.sha256((self._id_salt + q.id).encode()).hexdigest()[:12]
+        d = {"id": public_id, "kind": q.kind, "text": q.text, "category": q.category,
              "category_label": q.category_label, "difficulty": q.difficulty,
              "ai": self.ai_hint(player, q)}
         if q.kind != KIND_MAP:
@@ -409,6 +423,13 @@ class Service:
         }
         if s.mode == MODE_TIMED:
             state["total"] = None
+        if game.get("travel"):
+            # Названия и координаты будущих остановок браузеру не отдаём: это ответы на задания
+            t = game["travel"]
+            stop = t["stops"][min(s.index, len(t["stops"]) - 1)]
+            visited = t["route"] if s.finished else t["route"][:stop - 1]
+            state["travel"] = {"stop": stop, "total": len(t["route"]), "visited": visited,
+                               "km": t["km"] if s.finished else None}
         return state
 
     def answer(self, game_id: str, value) -> dict:
@@ -462,6 +483,8 @@ class Service:
                                  for r in summary.results if not r.correct],
                     "achievements": [self._ach(a) for a in new],
                 }
+                if game.get("travel"):
+                    game["saved"]["travel"] = {"route": game["travel"]["route"], "km": game["travel"]["km"]}
             return game["saved"]
 
     # ---------- статистика ----------
@@ -733,8 +756,9 @@ class Service:
     def photos_status(self) -> dict:
         # Считаем прямо по файлам: загрузка идёт в другом потоке, а кэш списка папки может отстать
         # (на Windows время изменения папки обновляется с задержкой)
-        have = sum(1 for pid in self.repo.photos if self.repo.photo_exists(pid))
-        extra_have = sum(1 for pid in self.repo.extra_photos if self.repo.photo_exists(pid))
+        on_disk = self.repo.photo_ids_on_disk()
+        have = len(on_disk.intersection(self.repo.photos))
+        extra_have = len(on_disk.intersection(self.repo.extra_photos))
         job = self.photo_job
         report = job["report"]
         return {"have": have, "total": len(self.repo.photos), "running": job["running"],

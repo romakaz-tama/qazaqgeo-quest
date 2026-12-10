@@ -23,6 +23,7 @@ MODE_TIMED = "timed"          # на время
 MODE_DUEL = "duel"            # два игрока
 MODE_REVIEW = "review"        # повторение слабых регионов
 MODE_DAILY = "daily"          # ежедневный челлендж
+MODE_TRAVEL = "travel"        # путешествие: маршрут из 5 остановок (core/journey.py)
 
 MODE_NAMES = {
     MODE_MIXED: "Викторина: всё вперемешку",
@@ -33,25 +34,62 @@ MODE_NAMES = {
     MODE_DUEL: "Дуэль",
     MODE_REVIEW: "Работа над ошибками",
     MODE_DAILY: "Ежедневный челлендж",
+    MODE_TRAVEL: "Путешествие по Казахстану",
 }
+
+
+# Похожие виды мест. В вопросе «Что такое X?» два вида из одной группы были бы оба
+# «почти верными» (месторождение и нефтяное месторождение), поэтому их не ставим рядом.
+# А в заданиях «по описанию» и «по фото», наоборот, неверные варианты берём из той же группы:
+# если в подсказке сказано «мавзолей», все варианты должны быть мавзолеями.
+KIND_FAMILIES = {
+    "water": ("озер", "озёр", "водоём", "водохранилище", "море", "залив"),
+    "river": ("река", "канал", "родник", "водопад", "источник", "ключи"),
+    "relief": ("каньон", "ущелье", "впадина", "урочище", "пещера", "перевал", "ледник"),
+    "plain": ("пустыня", "песчаный", "равнина", "пески"),
+    "island": ("остров",),
+    "mountain": ("гора", "горы", "вершина", "хребет", "плато"),
+    "protected": ("парк", "заповедн", "заказник", "резерват", "охраняем", "природоохран", "памятник природы",
+                  "природный памятник", "роща", "ленточный бор"),
+    "religious": ("мечеть", "храм", "собор", "монастыр", "паломничеств", "церковь"),
+    "tomb": ("мавзолей", "некрополь", "курган", "мемориальный комплекс"),
+    "archaeology": ("городище", "археолог", "петроглиф", "наскальн", "древний город", "поселение", "курган",
+                    "геоглиф", "крепость"),
+    "monument": ("памятник", "монумент", "мемориал", "историческое здание", "историко", "архитектур"),
+    "deposit": ("месторождение", "рудник", "карьер"),
+    "power": ("гэс", "электростанц", "электроцентраль", "плотина"),
+    "space": ("космодром", "старт", "посадк", "обсерватор", "научн"),
+    "industry": ("промышлен", "завод", "комбинат", "предприятие", "порт"),
+    "city": ("площадь", "театр", "музей", "концертный зал", "смотровая", "башня", "ботанический сад"),
+    "sport": ("стадион", "спортивный", "горнолыж", "каток"),
+}
+
+
+def kind_tags(kind: str) -> set:
+    """Группы, к которым относится вид места: «Нефтяное месторождение» → {"deposit"}."""
+    k = (kind or "").casefold()
+    return {name for name, words in KIND_FAMILIES.items() if any(w in k for w in words)}
 
 
 class QuestionGenerator:
     def __init__(self, repo: DataRepository, rng: Optional[random.Random] = None):
         self.repo = repo
         self.rng = rng or random.Random()
+        self._name_counts: Optional[dict] = None
 
     # ---------- вспомогательное ----------
-    def _options(self, correct: str, pool: Iterable[str], n: int = 4) -> list[str]:
+    def _options(self, correct: str, pool: Iterable[str], n: int = 4, exclude: Iterable[str] = ()) -> list[str]:
         """Правильный ответ + (n-1) случайных отвлекающих без повторов.
+        exclude — варианты, которые тоже были бы верными (соседний регион для озера на границе).
         Пул может быть большим (тысячи мест), поэтому берём случайные элементы,
         а не сортируем весь список заново для каждого вопроса."""
         pool = pool if isinstance(pool, list) else list(pool)
+        banned = {correct, *exclude}
         if len(pool) <= 60:
-            distractors = sorted({p for p in pool if p != correct})
+            distractors = sorted({p for p in pool if p not in banned})
             picked = self.rng.sample(distractors, min(n - 1, len(distractors)))
         else:
-            picked, seen, tries = [], {correct}, 0
+            picked, seen, tries = [], banned, 0
             while len(picked) < n - 1 and tries < 500:      # защита от пула из одинаковых названий
                 tries += 1
                 cand = pool[self.rng.randrange(len(pool))]
@@ -61,6 +99,31 @@ class QuestionGenerator:
         options = picked + [correct]
         self.rng.shuffle(options)
         return options
+
+    def _similar_options(self, place, places, n: int = 4) -> list[str]:
+        """Варианты-названия для заданий «по описанию» и «по фото»: сначала места того же вида
+        (мавзолей — к мавзолеям), потом той же темы, потом любые. Так подсказка «мавзолей…»
+        не выдаёт ответ, если среди вариантов только один мавзолей."""
+        tags = kind_tags(place.kind)
+        tiers = ([p.name for p in places if tags & kind_tags(p.kind)],
+                 [p.name for p in places if p.category == place.category],
+                 [p.name for p in places])
+        picked = []
+        for tier in tiers:
+            free = sorted({name for name in tier if name != place.name and name not in picked})
+            picked += self.rng.sample(free, min(n - 1 - len(picked), len(free)))
+            if len(picked) == n - 1:
+                break
+        options = picked + [place.name]
+        self.rng.shuffle(options)
+        return options
+
+    def _also_text(self, place) -> str:
+        """« (заходит также в …)» — для объяснения у объектов на границе регионов."""
+        if not place.also_in:
+            return ""
+        return " Объект заходит и в соседние регионы: " + \
+            ", ".join(self.repo.region(r).name for r in place.also_in) + " — такой ответ тоже верный."
 
     # ---------- автоматические вопросы ----------
     def region_center_questions(self) -> list[Question]:
@@ -88,47 +151,49 @@ class QuestionGenerator:
         result = []
         for p in self.repo.places:
             region = self.repo.region(p.region_id)
+            also = [self.repo.region(r).name for r in p.also_in]
             result.append(Question(
                 id=f"auto_where_{p.id}", category=p.category if p.category != "space" else "geography",
                 difficulty=2,
                 text=f"В каком регионе находится объект «{p.name}»?",
-                options=self._options(region.name, names), answer=region.name,
-                explanation=f"{p.name} — {region.name}. {p.description}",
+                options=self._options(region.name, names, exclude=also), answer=region.name,
+                explanation=f"{p.name} — {region.name}.{self._also_text(p)} {p.description}",
                 region_id=p.region_id, object_id=p.id,
             ))
         return result
 
     def description_questions(self) -> list[Question]:
-        names = [p.name for p in self.repo.places]
+        places = self.repo.places
         return [Question(
             id=f"auto_hint_{p.id}", category=p.category, difficulty=2,
             text=f"О каком объекте идёт речь?\n«{p.hint}»",
-            options=self._options(p.name, names), answer=p.name,
+            options=self._similar_options(p, places), answer=p.name,
             explanation=p.description, region_id=p.region_id, object_id=p.id,
         ) for p in self.repo.places if p.hint]
 
     def photo_questions(self) -> list[Question]:
         """Два вида заданий по фото: «что это?» и «в каком регионе?»."""
-        names = [p.name for p in self.repo.places]
         regions = [r.name for r in self.repo.regions]
         result = []
         for p in self.repo.places:
-            photo = self.repo.photo_for(p.id)
+            photo = self.repo.quiz_photo(p.id)
             if photo is None:
                 continue
             region = self.repo.region(p.region_id)
+            also = [self.repo.region(r).name for r in p.also_in]
             result.append(Question(
                 id=f"auto_photo_{p.id}", category=p.category, difficulty=2,
                 text="Что изображено на фотографии?", kind=KIND_PHOTO,
-                options=self._options(p.name, names), answer=p.name,
+                options=self._similar_options(p, self.repo.places), answer=p.name,
                 explanation=p.description, region_id=p.region_id,
                 object_id=p.id, image_path=str(photo),
             ))
             result.append(Question(
                 id=f"auto_photo_region_{p.id}", category="geography", difficulty=3,
                 text="В каком регионе сделана эта фотография?", kind=KIND_PHOTO,
-                options=self._options(region.name, regions), answer=region.name,
-                explanation=f"Это {p.name} — {region.name}. {p.description}", region_id=p.region_id,
+                options=self._options(region.name, regions, exclude=also), answer=region.name,
+                explanation=f"Это {p.name} — {region.name}.{self._also_text(p)} {p.description}",
+                region_id=p.region_id,
                 object_id=p.id, image_path=str(photo),
             ))
         return result
@@ -161,8 +226,8 @@ class QuestionGenerator:
             result.append(Question(
                 id=f"auto_map_place_{p.id}", category="geography", difficulty=3, kind=KIND_MAP,
                 text=f"Укажите на карте регион, где находится: {p.name}",
-                options=[], answer=p.region_id,
-                explanation=f"{p.name} находится: {region.name}.",
+                options=[], answer=p.region_id, also_correct=tuple(p.also_in),
+                explanation=f"{p.name} находится: {region.name}.{self._also_text(p)}",
                 region_id=p.region_id, object_id=p.id,
             ))
         return result
@@ -171,11 +236,21 @@ class QuestionGenerator:
     def _unique(self, places):
         """Только места с уникальным названием: «Акколь» бывает и озером, и селом в разных
         областях — задание про такое место было бы неоднозначным."""
-        counts = {}
-        for p in self.repo.all_places:
-            key = p.name.casefold()
-            counts[key] = counts.get(key, 0) + 1
-        return [p for p in places if counts[p.name.casefold()] == 1]
+        if self._name_counts is None:           # считаем один раз: база мест не меняется
+            counts = {}
+            for p in self.repo.all_places:
+                key = p.name.casefold()
+                counts[key] = counts.get(key, 0) + 1
+            self._name_counts = counts
+        # quiz=False — места с сомнительным регионом (data/wikidata_fixes.json)
+        return [p for p in places if p.quiz and self._name_counts[p.name.casefold()] == 1]
+
+    def _explain(self, p, region) -> str:
+        """Описание места для объяснения ответа «где находится». Если в тексте Википедии названа
+        другая область (часто — деление до 2022 года), текст не показываем: он спорил бы с ответом."""
+        text = (p.description or p.summary or "").strip()
+        named = self.repo.regions_named_in(text)
+        return "" if named and named != {region.id} else text
 
     # Объекты, которые тянутся через несколько регионов: вопрос «в каком регионе» был бы спорным
     WIDE_KINDS = {"Река", "Горный хребет", "Пустыня", "Песчаный массив", "Равнина", "Плато", "Канал",
@@ -195,7 +270,7 @@ class QuestionGenerator:
                 id=f"wd_where_{p.qid}", category=p.category, difficulty=3,
                 text=f"В каком регионе находится {what} «{p.name}»?",
                 options=self._options(region.name, names), answer=region.name,
-                explanation=f"{p.name} — {region.name}. {p.description or p.summary}".strip(),
+                explanation=f"{p.name} — {region.name}. {self._explain(p, region)}".strip(),
                 region_id=p.region_id, object_id=p.id))
         return out
 
@@ -221,10 +296,12 @@ class QuestionGenerator:
                 continue
             region = self.repo.region(p.region_id)
             short = region.name.replace(" область", " обл.")
+            tags = kind_tags(p.kind)
+            similar = [k for k in kinds if tags & kind_tags(k)]     # «Мечеть» и «Собор» — не ставим рядом
             out.append(Question(
                 id=f"wd_kind_{p.qid}", category=p.category, difficulty=2,
                 text=f"Что такое «{p.name}» ({short})?",
-                options=self._options(p.kind, kinds), answer=p.kind,
+                options=self._options(p.kind, kinds, exclude=similar), answer=p.kind,
                 explanation=(p.description or p.summary or f"{p.name} — {p.kind.lower()}.").strip(),
                 region_id=p.region_id, object_id=p.id))
         return out
@@ -276,16 +353,16 @@ class QuestionGenerator:
         return out
 
     def extended_photo_questions(self) -> list[Question]:
-        names = [p.name for p in self.repo.extended()]
+        places = self._unique(self.repo.extended())
         out = []
-        for p in self._unique(self.repo.extended()):
-            photo = self.repo.photo_for(p.id)
+        for p in places:
+            photo = self.repo.quiz_photo(p.id)     # без снимков из космоса и карт
             if photo is None:
                 continue
             out.append(Question(
                 id=f"wd_photo_{p.qid}", category=p.category, difficulty=3,
                 text="Что изображено на фотографии?", kind=KIND_PHOTO,
-                options=self._options(p.name, names), answer=p.name,
+                options=self._similar_options(p, places), answer=p.name,
                 explanation=(p.description or p.summary).strip(), region_id=p.region_id,
                 object_id=p.id, image_path=str(photo)))
         return out
@@ -303,22 +380,27 @@ class QuestionGenerator:
     # ---------- пулы для режимов ----------
     def pool(self, mode: str, category: Optional[str] = None, extended: bool = False) -> list[Question]:
         """extended=True — добавить задания по всем местам Казахстана из расширенной базы."""
-        extra = self.extended_pool(mode) if extended else []
+        base = self._base_pool(mode, category)
+        if not extended:
+            return base
+        extra = self.extended_pool(mode)
         if mode == MODE_CATEGORY and category:
             extra = [q for q in extra if q.category == category]
-        if extra:
-            # новые места — примерно 60 % игры, остальное — задания основной базы
-            base = len(self.pool(mode, category))
-            if len(extra) > base * 1.5:
-                extra = self.rng.sample(extra, int(base * 1.5))
+        # новые места — примерно 60 % игры, остальное — задания основной базы
+        if len(extra) > len(base) * 1.5:
+            extra = self.rng.sample(extra, int(len(base) * 1.5))
+        return base + extra
+
+    def _base_pool(self, mode: str, category: Optional[str] = None) -> list[Question]:
+        """Задания основной базы для режима."""
         if mode == MODE_MAP:
-            return self.map_questions() + extra
+            return self.map_questions()
         if mode == MODE_PHOTO:
             # Фото, если они есть, плюс задания по описанию (работает и без картинок)
-            return self.photo_questions() + self.description_questions() + extra
+            return self.photo_questions() + self.description_questions()
         all_choice = (list(self.repo.questions) + self.region_center_questions()
                       + self.place_region_questions() + self.description_questions()
-                      + self.kazakh_name_questions() + self.photo_questions() + extra)
+                      + self.kazakh_name_questions() + self.photo_questions())
         if mode == MODE_CATEGORY and category:
             return [q for q in all_choice if q.category == category]
         return all_choice

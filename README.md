@@ -54,7 +54,7 @@
 ```
 python main.py --lan --port 8765 --no-browser  # параметры запуска
 python main.py --server                        # режим сервера (Docker, Render, VPS)
-python -m unittest discover tests -v           # 170 автотестов: ядро, сервер, платформы, нейросеть, Docker, перевод
+python -m unittest discover tests -v           # 186 автотестов: ядро, сервер, платформы, нейросеть, Docker, перевод, точность заданий, путешествие
 python tests/e2e_browser.py                    # все экраны в Chromium + скриншоты
 python tests/e2e_platforms.py                  # компьютер, планшет, Android, iPhone, режим класса
 python tools/validate_data.py                  # проверка данных, границ и фото
@@ -76,7 +76,7 @@ build_exe.bat  /  ./build.sh                   # сборка программы
 | Настройки | Число вопросов и время по умолчанию, режим «На время», звук, подписи, загрузка фото, экспорт в CSV для Excel |
 | Режим класса | Телефоны и компьютеры класса подключаются по Wi‑Fi, у каждого свой игрок, общий рейтинг |
 
-Контент: 20 регионов, 104 объекта, 93 фото, 120 вопросов вручную и около 370 автоматических заданий.
+Контент: 20 регионов, 104 объекта, 96 фото, 192 вопроса вручную и около 370 автоматических заданий.
 Расширенная база (`data/wikidata_places.json`, Wikidata + Википедия + Commons): 9 516 мест, 898 фото
 и ещё около 2 200 автоматических заданий. Обновить её: `python tools/import_wikidata.py`.
 Перед каждой игрой выбираются число вопросов (от 15 до 50) и время на игру (без ограничения или 3–20 минут);
@@ -106,7 +106,7 @@ qazaqgeo/
 ├── run.bat, run_class.bat  запуск на Windows (обычный и режим класса)
 ├── run.command, run.sh     запуск на macOS и Linux
 ├── build_exe.bat, build.sh сборка программы без Python
-├── .github/workflows/      tests: Windows, macOS, Linux × Python 3.11–3.13, браузеры, Docker;
+├── .github/workflows/      tests: Windows, Linux × Python 3.11–3.13, браузеры, Docker;
 │                           release: сборка программ для 3 ОС по метке версии
 ├── core/                   логика: модели, данные, генератор вопросов, игра, статистика,
 │                           достижения, фото, геометрия, подготовка SVG-карты, нейросеть (neural.py)

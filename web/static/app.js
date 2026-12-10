@@ -5,7 +5,7 @@
 "use strict";
 
 const app = document.getElementById("app");
-const state = { boot: null, map: null, game: null, result: null, lastPlaceId: null };
+const state = { boot: null, map: null, game: null, result: null, lastPlaceId: null, bootAt: 0 };
 const CAT_COLORS = { nature: "var(--c-nature)", history: "var(--c-history)", culture: "var(--c-culture)",
   economy: "var(--c-economy)", space: "var(--c-space)", geography: "var(--c-geography)" };
 
@@ -134,7 +134,7 @@ function beep(ok) {
 // Справка: тексты на выбранном языке берутся из словаря (i18n.js)
 const KBD = k => `<span class="kbd">${k}</span>`;
 const helpHtml = () => `<div class="help"><ol>
-${["help.map", "help.reference", "help.quiz", "help.find", "help.timed", "help.duel", "help.review", "help.points"]
+${["help.map", "help.reference", "help.quiz", "help.find", "help.timed", "help.duel", "help.review", "help.travel", "help.points"]
   .map(k => `<li>${t(k, { k1: KBD("1"), k4: KBD("4"), enter: KBD("Enter") })}</li>`).join("\n")}
 </ol><p class="muted small" style="margin-top:12px">${t("help.f1", { f1: KBD("F1") })}</p></div>`;
 
@@ -180,6 +180,7 @@ async function router() {
 
 async function refreshBoot() {
   state.boot = await api("/api/bootstrap");
+  state.bootAt = Date.now();
   store.set(state.boot.player);   // сервер подтвердил игрока (или профиль удалили на другом устройстве)
   updateHeader();
 }
@@ -218,8 +219,9 @@ async function viewLogin() {
 
 // ---------- меню ----------
 async function viewMenu() {
-  await refreshBoot();
-  const [stats, photos] = await Promise.all([api("/api/stats"), api("/api/photos")]);
+  // Сразу после запуска данные уже свежие — второй раз не запрашиваем; три запроса идут параллельно
+  const fresh = Date.now() - state.bootAt < 1000;
+  const [, stats, photos] = await Promise.all([fresh ? null : refreshBoot(), api("/api/stats"), api("/api/photos")]);
   const b = state.boot, tot = stats.totals;
   const tile = (href, ico, key, gold = false, attrs = "") =>
     `<a class="tile ${gold ? "gold" : ""}" href="${href}" ${attrs}><span class="ico">${ico}</span><span><b>${t(key)}</b><small>${t(key + ".text")}</small></span></a>`;
@@ -249,6 +251,7 @@ async function viewMenu() {
     ${tile("#", "📚", "tile.category", false, 'data-mode="category"')}
     ${tile("#", "📍", "tile.map_quiz", false, 'data-mode="map"')}
     ${tile("#", "📷", "tile.photo", false, 'data-mode="photo"')}
+    ${tile("#", "🧭", "tile.travel", false, 'data-mode="travel"')}
   </div></div>
   <div class="menu-section"><h2>${t("menu.compete")}</h2><div class="tiles">
     ${tile("#", "⏱️", "tile.timed", true, 'data-mode="timed"')}
@@ -276,6 +279,7 @@ const chosen = name => +document.querySelector(`#modalBody input[name="${name}"]
 
 async function chooseGame(mode) {
   if (mode === "daily") return startGame("daily");         // одинаковые 15 вопросов для всех
+  if (mode === "travel") return startGame("travel");       // маршрут: 5 остановок × 3 задания
   const st = state.boot.settings, ch = st.choices;
   let body = "";
   if (mode === "category") {
@@ -351,12 +355,23 @@ function createMap(container, opts) {
   container.appendChild(wrap);
   const svg = wrap.querySelector("svg"), hint = wrap.querySelector(".map-hint");
   let vb = { x: 0, y: 0, w: W, h: H }, locked = false;
-  const apply = () => {
+  // Перерисовка не чаще одного раза за кадр экрана: при перетаскивании браузер присылает
+  // pointermove чаще, чем успевает рисовать. Размеры тысяч точек пересчитываем только
+  // при смене масштаба (sizedFor), а не при каждом сдвиге карты.
+  let frame = 0, sizedFor = 0;
+  const apply = (force = false) => {
+    if (force === true) sizedFor = 0;
+    if (!frame) frame = requestAnimationFrame(draw);
+  };
+  const draw = () => {
+    frame = 0;
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     const k = W / vb.w;                      // размеры точек и подписей не растут при увеличении
+    if (k === sizedFor) return;
+    sizedFor = k;
     if (wrap.classList.contains("dense")) {               // тысячи сёл — простые мелкие точки
-      const dotR = 1.8 / Math.sqrt(k);
-      svg.querySelectorAll(".place-dot").forEach(c => c.setAttribute("r", dotR));
+      // радиус задаёт одна CSS-переменная: браузер не перебирает тысячи элементов из JavaScript
+      wrap.style.setProperty("--dot-r", `${1.8 / Math.sqrt(k)}px`);
     } else {                                              // булавки: масштаб, а не радиус
       const sc = 0.85 / Math.sqrt(k);
       svg.querySelectorAll(".place-dot").forEach(g => g.setAttribute("transform",
@@ -436,7 +451,7 @@ function createMap(container, opts) {
         ? `<circle class="place-dot" data-place="${p.id}" cx="${p.x}" cy="${p.y}" r="2" style="fill:${CAT_COLORS[p.category]}"><title>${esc(p.name)}</title></circle>`
         : `<g class="place-dot pin" data-place="${p.id}" data-x="${p.x}" data-y="${p.y}" style="color:${CAT_COLORS[p.category]}"><title>${esc(p.name)}</title>
             <path class="pin-body" d="${PIN_PATH}"/><use href="#glyph-${p.category}" x="-5.5" y="-20.1" width="11" height="11" class="pin-glyph"/></g>`).join("");
-      apply();
+      apply(true);
     },
     item(id) { return placeById[id]; },
     select(id) { svg.querySelectorAll(".region").forEach(p => p.classList.toggle("selected", p.dataset.id === id)); },
@@ -444,7 +459,7 @@ function createMap(container, opts) {
       svg.querySelectorAll(".place-dot").forEach(c => c.classList.toggle("active", c.dataset.place === id));
       const el = svg.querySelector(`.place-dot.active`);
       if (el && el.tagName === "g") el.parentNode.appendChild(el);   // выбранную булавку — поверх остальных
-      apply();
+      apply(true);
     },
     mark(id, cls) { svg.querySelector(`.region[data-id="${id}"]`)?.classList.add(cls); },
     /** Раскрасить регионы: values = {id: число от 0 до 1}, color(v) → цвет, text(v) → подсказка. */
@@ -458,6 +473,16 @@ function createMap(container, opts) {
       svg.querySelectorAll(".city-dot").forEach(c => { const v = values[c.dataset.id]; c.style.fill = v === undefined ? "" : color(v); });
     },
     lock() { locked = true; wrap.classList.add("locked"); },
+    /** Линия маршрута «Путешествия»: stops = [{number, name, x, y}] в координатах карты. */
+    route(stops) {
+      svg.querySelector(".route")?.remove();
+      if (!stops.length) return;
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("class", "route");
+      g.innerHTML = (stops.length > 1 ? `<polyline points="${stops.map(s => `${s.x},${s.y}`).join(" ")}"/>` : "") +
+        stops.map(s => `<g class="route-stop"><circle cx="${s.x}" cy="${s.y}" r="9"/><text x="${s.x}" y="${s.y + 4}">${s.number}</text><title>${esc(s.name)}</title></g>`).join("");
+      svg.appendChild(g);
+    },
   };
   ctl.setPlaces(opts.places || []);
   return ctl;
@@ -729,7 +754,7 @@ async function viewQuiz() {
     if (!q || g.finished) return finish();
     answered = false;
     syncTopbar();
-    app.innerHTML = `<div class="hud" id="hud">${hudHtml(g)}</div>
+    app.innerHTML = `<div class="hud" id="hud">${hudHtml(g)}</div>${travelBar(g.travel)}
       <div class="card question">
         <div class="meta"><span><span class="dot" style="background:${CAT_COLORS[q.category]}"></span>${esc(q.category_label)}</span>
           <span class="stars" title="${t("quiz.difficulty", { n: q.difficulty, points: [10, 15, 20][q.difficulty - 1] })}">${"★".repeat(q.difficulty)}${"☆".repeat(3 - q.difficulty)}</span>
@@ -743,6 +768,7 @@ async function viewQuiz() {
     const area = document.getElementById("answerArea");
     if (q.kind === "map") {
       const ctl = createMap(area, { labels: false, onRegion: id => submit(id, { map: ctl }) });
+      if (g.travel) ctl.route(g.travel.visited);
       area.insertAdjacentHTML("beforeend", `<p class="muted small" style="margin-top:8px">${t("quiz.map_hint")}</p>`);
     } else {
       area.innerHTML = `<div class="options">${q.options.map((o, i) =>
@@ -810,6 +836,69 @@ async function viewQuiz() {
   render();
 }
 
+/** Полоса маршрута над вопросом: пройденные остановки по именам, текущая — «?». */
+function travelBar(tr) {
+  if (!tr) return "";
+  const steps = [];
+  for (let n = 1; n <= tr.total; n++) {
+    const s = tr.visited.find(v => v.number === n);
+    steps.push(s ? `<span class="travel-step done" title="${esc(s.name)}">✓ ${esc(s.name)}</span>`
+      : `<span class="travel-step ${n === tr.stop ? "now" : ""}">${n === tr.stop ? "📍 " : ""}${n}</span>`);
+  }
+  return `<div class="travel-bar"><b>🧭 ${t("travel.stop", { n: tr.stop, total: tr.total })}</b><div class="travel-steps">${steps.join("<i>→</i>")}</div></div>`;
+}
+
+// ---------- грамота (идея 5 из PLAN.md): SVG в браузере → PNG без сторонних библиотек ----------
+const certificateEarned = r => r.players.length === 1 && r.players[0].answered >= 15 && r.players[0].accuracy >= 0.9;
+
+function certificateSvg(r) {
+  const p = r.players[0], W = 1200, H = 850;
+  const date = new Date().toLocaleDateString(lang.get() === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" });
+  const result = t("cert.result", { mode: r.mode_name, n: p.correct, total: p.answered, p: pct(p.accuracy), score: p.score });
+  // Орнамент по углам — простые «рога» (қошқар мүйіз) из кривых Безье
+  const horn = (x, y, sx, sy) => `<path transform="translate(${x} ${y}) scale(${sx} ${sy})" d="M0 0 C40 0 60 20 60 50 C60 75 40 85 25 75 C12 66 18 48 32 50" fill="none" stroke="#f2b705" stroke-width="6" stroke-linecap="round"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="${W}" height="${H}" fill="#fffdf6"/>
+  <rect x="24" y="24" width="${W - 48}" height="${H - 48}" fill="none" stroke="#00a3c4" stroke-width="10" rx="18"/>
+  <rect x="46" y="46" width="${W - 92}" height="${H - 92}" fill="none" stroke="#f2b705" stroke-width="3" rx="12"/>
+  ${horn(70, 70, 1, 1)}${horn(W - 70, 70, -1, 1)}${horn(70, H - 70, 1, -1)}${horn(W - 70, H - 70, -1, -1)}
+  <circle cx="${W / 2}" cy="150" r="56" fill="#f2b705"/>
+  ${Array.from({ length: 32 }, (_, i) => { const a = i * Math.PI / 16; return `<line x1="${W / 2 + 64 * Math.cos(a)}" y1="${150 + 64 * Math.sin(a)}" x2="${W / 2 + 80 * Math.cos(a)}" y2="${150 + 80 * Math.sin(a)}" stroke="#f2b705" stroke-width="4"/>`; }).join("")}
+  <text x="${W / 2}" y="310" text-anchor="middle" font-size="76" font-weight="700" fill="#00708a" letter-spacing="8">${esc(t("cert.title"))}</text>
+  <text x="${W / 2}" y="375" text-anchor="middle" font-size="28" fill="#5f707a">${esc(t("cert.awarded"))}</text>
+  <text x="${W / 2}" y="455" text-anchor="middle" font-size="60" font-weight="700" fill="#17262e">${esc(p.name)}</text>
+  <line x1="${W / 2 - 300}" y1="480" x2="${W / 2 + 300}" y2="480" stroke="#dbe5ea" stroke-width="3"/>
+  <text x="${W / 2}" y="540" text-anchor="middle" font-size="30" fill="#17262e">${esc(t("cert.for"))}</text>
+  <text x="${W / 2}" y="590" text-anchor="middle" font-size="26" fill="#5f707a">${esc(result)}</text>
+  <text x="160" y="${H - 125}" font-size="24" fill="#5f707a">${esc(date)}</text>
+  <text x="${W - 160}" y="${H - 125}" text-anchor="end" font-size="28" font-weight="700" fill="#00a3c4">QazaqGeo <tspan fill="#f2b705">Quest</tspan></text>
+</svg>`;
+}
+
+async function showCertificate(r) {
+  const svg = certificateSvg(r);
+  const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  const res = await modal(t("cert.title"), `<img class="cert-img" src="${url}" alt="${t("cert.title")}"><p class="muted small">${t("cert.note")}</p>`,
+    [{ text: t("btn.cancel"), value: null }, { text: t("cert.download"), primary: true, value: "png" }]);
+  if (res !== "png") return;
+  const save = (href, ext) => {
+    const a = document.createElement("a");
+    a.download = `qazaqgeo-gramota-${r.players[0].name}.${ext}`;
+    a.href = href;
+    a.click();
+  };
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = 1200; c.height = 850;
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    try { save(c.toDataURL("image/png"), "png"); }
+    catch { save(url, "svg"); }            // старый Safari не даёт снять PNG с SVG — отдаём сам SVG
+  };
+  img.onerror = () => save(url, "svg");
+  img.src = url;
+}
+
 // ---------- результаты ----------
 function ring(value) {
   const r = 62, c = 2 * Math.PI * r;
@@ -841,7 +930,10 @@ async function viewResults() {
           <p><b>${verdict(p.accuracy)}</b></p>`}
       </div></div>
       <div class="row" style="margin-top:18px"><button class="btn primary" id="again">${t("res.again")}</button>
+        ${certificateEarned(r) ? `<button class="btn gold" id="cert">${t("cert.btn")}</button>` : ""}
         <a class="btn" href="#/stats">${t("nav.stats")}</a><a class="btn" href="#/menu">${t("btn.menu")}</a></div></div>
+    ${r.travel ? `<h2 style="margin-top:24px">🧭 ${t("travel.route", { km: fmtNum(r.travel.km) })}</h2>
+      <p class="muted">${r.travel.route.map(s => esc(s.name)).join(" → ")}</p><div class="card" id="routeMap"></div>` : ""}
     ${r.achievements.length ? `<h2 style="margin-top:24px">${t("res.new_ach")}</h2><div class="ach-list">${r.achievements.map(a =>
       `<div class="ach"><span class="big">${a.icon}</span><div><b>${esc(a.title)}</b><small>${esc(a.description)}</small></div></div>`).join("")}</div>` : ""}
     <h2 style="margin-top:24px">${r.mistakes.length ? t("res.mistakes", { n: r.mistakes.length }) : t("res.no_mistakes") + " 🎉"}</h2>
@@ -849,7 +941,14 @@ async function viewResults() {
       <tr>${duel ? `<th>${t("col.player")}</th>` : ""}<th>${t("col.question")}</th><th>${t("col.given")}</th><th>${t("col.answer")}</th></tr>
       ${r.mistakes.map(m => `<tr>${duel ? `<td>${esc(m.player)}</td>` : ""}<td>${esc(m.question)}<div class="muted small">${esc(m.explanation)}</div></td>
         <td style="color:var(--bad)">${esc(m.given)}</td><td style="color:var(--ok)"><b>${esc(m.answer)}</b></td></tr>`).join("")}</table></div>` : ""}`;
+  document.getElementById("cert")?.addEventListener("click", () => showCertificate(r));
   document.getElementById("again").onclick = () => startGame(r.mode, r.category, duel ? r.players.map(x => x.name) : null, state.lastOpts || {});
+  if (r.travel) {
+    await loadMap();
+    const ctl = createMap(document.getElementById("routeMap"), { labels: true });
+    ctl.lock();
+    ctl.route(r.travel.route);
+  }
 }
 
 // ---------- статистика ----------
@@ -1137,6 +1236,7 @@ function insightsHtml(p) {
 async function viewProfile() {
   await refreshBoot();
   const p = await api("/api/profile"), b = state.boot;
+  if (location.hash.split("?")[0] !== "#/profile") return;   // пока ждали ответ, ушли на другой экран
   app.innerHTML = `<section class="card profile-hero">
       <div class="profile-ava">${avaHtml(p.player, p.avatar, "ava big")}</div>
       <div class="grow"><h1>${esc(p.player)}</h1>
@@ -1192,6 +1292,7 @@ async function viewTeacher() {
     return;
   }
   const o = await api("/api/admin/overview");
+  if (location.hash.split("?")[0] !== "#/teacher") return;   // пока ждали ответ, ушли на другой экран
   const sum = o.summary, db = o.db;
   const kpi = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
   app.innerHTML = `<div class="page-head"><div><h1>🧑‍🏫 ${t("nav.teacher")}</h1><p class="muted">${t("adm.subtitle")}</p></div>

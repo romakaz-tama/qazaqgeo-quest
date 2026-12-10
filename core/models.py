@@ -107,6 +107,17 @@ class Place:
     name_kk: str = ""
     summary: str = ""            # краткое описание из Wikidata
     facts: dict = field(default_factory=dict, compare=False, hash=False)
+    # Крупные объекты (Балхаш, Алаколь…) заходят и в соседние регионы: эти регионы тоже верный
+    # ответ на вопрос «где находится?», поэтому их нельзя предлагать как неверные варианты.
+    also_in: tuple = ()
+    # Место можно показывать на карте и в справочнике, но не задавать о нём вопросы
+    # (регион или описание вызывают сомнения — см. data/wikidata_fixes.json).
+    quiz: bool = True
+
+    @property
+    def region_ids(self) -> tuple:
+        """Все регионы, где находится объект: основной — первым."""
+        return (self.region_id,) + tuple(self.also_in)
 
     @property
     def category_label(self) -> str:
@@ -144,6 +155,8 @@ class Place:
             out.append(f"{where} — пустое название")
         if self.is_main and not self.description.strip():
             out.append(f"{where} — нет описания")
+        if self.region_id in self.also_in:
+            out.append(f"{where} — регион {self.region_id} указан и в region_id, и в also_in")
         return out
 
 
@@ -177,10 +190,12 @@ class Question:
     object_id: Optional[str] = None
     image_path: Optional[str] = None  # для KIND_PHOTO
     tags: list = field(default_factory=list)
+    # Другие ответы, которые тоже засчитываются: соседние регионы для объекта на их границе
+    also_correct: tuple = ()
 
     def is_correct(self, value: str) -> bool:
         """Сравнивает ответ без учёта регистра и лишних пробелов."""
-        return _norm(value) == _norm(self.answer)
+        return _norm(value) in {_norm(a) for a in (self.answer, *self.also_correct)}
 
     @property
     def category_label(self) -> str:

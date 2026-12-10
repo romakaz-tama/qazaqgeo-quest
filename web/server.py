@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import gzip
 import json
 import mimetypes
 import socket
@@ -25,6 +26,7 @@ from .service import ApiError, Service
 
 STATIC_DIR = config.BUNDLE_DIR / "web" / "static"
 MAX_BODY = 64 * 1024
+GZIP_CACHE: dict = {}      # сжатые статические файлы: (путь, время изменения, размер) → байты
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
@@ -52,6 +54,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
         path = url.path
+        if path in ("/healthz", "/api/health"):          # проверка «сервер жив» для хостинга и Docker
+            return self.send_json(self.service.health())
         if path.startswith("/api/"):
             routes = {
                 "/api/bootstrap": lambda: self.service.bootstrap(),
@@ -75,8 +79,6 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/admin/stats.db":
                 return self.send_db()
             return self.call(routes.get(path))
-        if path in ("/healthz", "/api/health"):          # проверка «сервер жив» для хостинга и Docker
-            return self.send_json(self.service.health())
         if path == "/":
             path = "/index.html"
         if path.startswith("/images/"):
@@ -172,15 +174,39 @@ class Handler(BaseHTTPRequestHandler):
         # язык интерфейса, выбранный в браузере: "ru" или "kk"
         return i18n.pick(self.headers.get("X-Lang", "").strip().lower())
 
+    # Сжатие gzip: слой карты «сёла» весит ~560 КБ, а сжатый — в несколько раз меньше.
+    # Для телефонов в классе и сервера в интернете это заметно быстрее. Маленькие ответы не сжимаем.
+    GZIP_MIN = 1024
+    GZIP_TYPES = ("application/json", "text/", "application/javascript", "image/svg", "application/manifest")
+
+    def _compressed(self, raw: bytes, ctype: str, cache_key=None) -> bytes:
+        """Сжимает ответ, если браузер это умеет (заголовок Accept-Encoding) и тип — текст."""
+        if len(raw) < self.GZIP_MIN or not ctype.startswith(self.GZIP_TYPES) \
+                or "gzip" not in self.headers.get("Accept-Encoding", ""):
+            return raw
+        if cache_key is not None and cache_key in GZIP_CACHE:
+            return GZIP_CACHE[cache_key]
+        packed = gzip.compress(raw, compresslevel=6)
+        if cache_key is not None:
+            GZIP_CACHE[cache_key] = packed
+        return packed
+
+    def _send_body(self, raw: bytes, ctype: str, cache_control: str, status=200, cache_key=None):
+        body = self._compressed(raw, ctype, cache_key)
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        if body is not raw:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache_control)
+        self.end_headers()
+        self._write(body)
+
     def send_json(self, data, status=200):
         data = i18n.translate(data, self.lang_header())     # подписи Python — на языке игрока
         raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self._write(raw)
+        self._send_body(raw, "application/json; charset=utf-8", "no-store", status)
 
     def send_file(self, path, cache=False):
         if path is None:
@@ -189,12 +215,10 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype.endswith("javascript"):
             ctype += "; charset=utf-8"
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Cache-Control", "max-age=86400" if cache else "no-cache")
-        self.end_headers()
-        self._write(raw)
+        # сжатые статические файлы запоминаем до их изменения (ключ — путь и время изменения)
+        stat = path.stat()
+        self._send_body(raw, ctype, "max-age=86400" if cache else "no-cache",
+                        cache_key=(str(path), stat.st_mtime_ns, stat.st_size))
 
     def send_csv(self, all_players: bool, player: str):
         # Ссылка на скачивание не может нести заголовок, поэтому игрок — в параметре ?p=
@@ -301,6 +325,7 @@ def serve_in_background(service: Service, port: int = 0, lan: bool = False, **se
     if server_options.get("server"):
         server_options.setdefault("host", "127.0.0.1")
     httpd = make_server(service, port, lan, **server_options)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    # poll_interval 0,05 с: shutdown() в тестах ждёт не полсекунды, а 50 мс
+    thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     thread.start()
     return httpd, f"http://127.0.0.1:{httpd.server_address[1]}"
