@@ -243,6 +243,33 @@ with sync_playwright() as p:
     k.click(".lang-switch input[value=ru] + span"); k.wait_for_selector("h1:has-text('Настройки')")
     assert k.locator("#langBtn").inner_text() == "ҚАЗ"
     k.close()
+    # Профиль ученика (v1.8): аватар, группа, уровень; чип в шапке ведёт в профиль
+    page.goto(BASE + "#/menu"); page.wait_for_selector(".hero")
+    page.click("#playerChip"); page.wait_for_selector(".profile-hero")
+    page.click(".ava-pick:nth-child(3) span"); page.fill("#profGroup", "П24-3Г"); page.click("#profForm button[type=submit]")
+    page.wait_for_selector(".profile-hero .ava.big.emoji"); page.wait_for_selector(".profile-hero:has-text('П24-3Г')")
+    assert page.locator("#playerChip .ava.emoji").count() == 1, "аватар в шапке"
+    shot(page, "26_profile")
+    # Панель учителя: весь класс, карточка ученика, база данных
+    assert page.locator("#teacherLink").is_visible()
+    page.click("#teacherLink"); page.wait_for_selector("#admTable tbody tr")
+    assert page.locator(".db-card:has-text('v3')").count() == 1
+    shot(page, "27_teacher")
+    page.locator("[data-open]").first.click(); page.wait_for_selector(".modal:not([hidden]) .student-head")
+    shot(page, "28_teacher_student"); page.keyboard.press("Escape")
+    page.click("#backupNow"); page.wait_for_selector(".toast")
+    # Тёмная тема: выбирается в настройках и запоминается
+    page.goto(BASE + "#/settings"); page.wait_for_selector(".theme-choice")
+    page.click(".theme-choice input[value=dark] + span")
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+    shot(page, "29_dark_settings")
+    page.goto(BASE + "#/map"); page.wait_for_selector(".map-wrap svg")
+    page.click(".region[data-id='almaty_region']", position={"x": 60, "y": 60}); page.wait_for_selector("#info h2")
+    shot(page, "30_dark_map")
+    page.goto(BASE + "#/menu"); page.reload(); page.wait_for_selector(".hero"); shot(page, "31_dark_menu")
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+    page.goto(BASE + "#/settings"); page.wait_for_selector(".theme-choice")
+    page.click(".theme-choice input[value=light] + span")
     # CSV
     with page.expect_download() as d:
         page.goto(BASE + "#/settings"); page.wait_for_selector("[data-csv='1']"); page.click("[data-csv='1']")

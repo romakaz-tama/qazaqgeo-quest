@@ -19,7 +19,8 @@
   (рисует `tools/make_icons.py`). CI: `.github/workflows/tests.yml`, `release.yml` (сборка по метке `v*`).
 - `core/` — вся логика без интерфейса: `models`, `data_repository`, `question_generator`
   (ручные + автоматические вопросы, адаптивный выбор), `quiz_engine` (сессия, баллы, серии, таймер),
-  `stats_store` (SQLite: игроки, сессии, ответы, достижения, настройки), `achievements`, `photos`,
+  `stats_store` (SQLite: игроки, сессии, ответы, достижения, настройки; версия схемы — `PRAGMA user_version`,
+  миграции `_migrate_vN`, WAL, ежедневные копии в `backups/`), `achievements`, `photos`,
   `neural` (нейросеть 18→12→1 на чистом Python: шанс верного ответа, подбор вопросов, карта знаний),
   `journey` (режим «Путешествие»: маршрут из 5 остановок, 3 задания на каждой; будущие остановки браузеру не отдаются),
   `geo` (проекция, точка в многоугольнике), `map_svg` (контуры карты для SVG), `config` (пути на всех ОС).
@@ -51,7 +52,7 @@
 ## Команды
 ```
 python main.py                          # запуск (Windows: run.bat; macOS: run.command; Linux: ./run.sh)
-python -m unittest discover tests -v    # 186 автотестов, должны проходить на Python 3.11–3.13
+python -m unittest discover tests -v    # 200 автотестов, должны проходить на Python 3.11–3.13
 python tests/e2e_browser.py             # все экраны в Chromium + скриншоты в docs/screenshots
 python tests/e2e_platforms.py           # компьютер, планшет, Android, iPhone, режим класса
 python tools/validate_data.py           # проверка JSON, координат по границам, фото
@@ -76,13 +77,19 @@ python tools/import_wikidata.py         # обновить расширенну�
 - `Service.brain`: `chance()` для HUD, `observe()` после каждого ответа, `retrain()` в фоне. Ничего не обучать
   в потоке запроса дольше долей секунды.
 
+## База данных и профили (v1.8)
+- Изменение схемы = новый шаг `_migrate_vN` в `core/stats_store.py` + `SCHEMA_VERSION += 1` + тест в `tests/test_profiles.py`
+  (база «как в прошлой версии» должна открываться без потери данных). SCHEMA править только вместе с шагом миграции.
+- Профиль ученика — `/api/profile` (`#/profile`), панель учителя — `/api/admin/*` (`#/teacher`), всё учительское — через `require_host()`.
+- Аватары — только из `AVATARS`; группа — до 20 символов. Тёмная тема — `data-theme` на `<html>`, ключ `qg.theme`.
+
 ## Сервер: правила безопасности
 - В режиме `--server` НИКОГДА не определять учителя по адресу клиента (за прокси все — 127.0.0.1);
   только `Service.admin_key` + `hmac.compare_digest`. Ключ не передавать в URL.
 - Новое действие, меняющее чужие данные или настройки, — через `require_host()`.
 - При смене версии менять `APP_VERSION` в `core/config.py` и `VERSION` в `web/static/sw.js`.
 
-## Состояние и дальнейшие шаги (версия 1.7)
+## Состояние и дальнейшие шаги (версия 1.8)
 - Программа готова. План работ и глав записки — `docs/PLAN.md`; тест-кейсы — `docs/TEST_CASES.md`;
   руководство — `docs/USER_GUIDE.md`; история версий — `docs/CHANGELOG.md`; источники — `docs/RESOURCES.md`.
 - Собственное улучшение — казахский язык интерфейса — сделано в 1.7 по просьбе студента (декабрь 2026);

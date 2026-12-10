@@ -70,9 +70,14 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/leaderboard": lambda: self.service.leaderboard(q.get("mode") or None),
                 "/api/photos": lambda: self.service.photos_status(),
                 "/api/credits": lambda: self.service.credits(),
+                "/api/profile": lambda: self.service.profile(),
+                "/api/admin/overview": lambda: self.service.admin_overview(),
+                "/api/admin/player": lambda: self.service.admin_player(q.get("name", "")),
             }
             if path == "/api/export.csv":
                 return self.send_csv(q.get("all", "1") == "1", q.get("p", ""))
+            if path == "/api/admin/stats.db":
+                return self.send_db()
             return self.call(routes.get(path))
         if path == "/":
             path = "/index.html"
@@ -109,6 +114,10 @@ class Handler(BaseHTTPRequestHandler):
             "/api/stats/reset": lambda: s.reset_stats(),
             "/api/photos/download": lambda: s.start_photo_download(bool(body.get("extended"))),
             "/api/ai/retrain": lambda: s.retrain_request(),
+            "/api/profile": lambda: s.save_profile(body),
+            "/api/admin/player": lambda: s.admin_action(str(body.get("name", "")), str(body.get("action", "")),
+                                                        body.get("value")),
+            "/api/admin/backup": lambda: s.admin_backup(),
         }
         return self.call(routes.get(path))
 
@@ -226,6 +235,25 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/csv; charset=utf-8")
         self.send_header("Content-Disposition", 'attachment; filename="qazaqgeo_results.csv"')
         self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self._write(raw)
+
+    def send_db(self):
+        """Копия базы для учителя. Файл скачивается через fetch с заголовком X-Admin-Key (ключ не в адресе)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "stats.db"
+            try:
+                with self.service.lock:
+                    self.service.begin_request(self.player_header(), self.is_local(), self.admin_header())
+                    self.service.export_db(path)
+            except ApiError as e:
+                return self.send_json({"error": str(e)}, e.status)
+            raw = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/vnd.sqlite3")
+        self.send_header("Content-Disposition", 'attachment; filename="qazaqgeo_stats.db"')
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self._write(raw)
 

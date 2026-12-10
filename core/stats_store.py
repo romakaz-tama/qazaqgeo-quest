@@ -1,10 +1,17 @@
-"""Хранение данных в SQLite: игроки, сессии, ответы, просмотры, достижения, настройки."""
+"""Хранение данных в SQLite: игроки, сессии, ответы, просмотры, достижения, настройки.
+
+Версия схемы хранится в самой базе (PRAGMA user_version). При запуске StatsStore
+по очереди применяет недостающие шаги из MIGRATIONS — старая база обновляется,
+а данные в ней сохраняются. Перед обновлением файла делается резервная копия.
+"""
 from __future__ import annotations
 
 import csv
 import datetime as dt
 import json
+import math
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional, Union
 
@@ -14,7 +21,10 @@ from .quiz_engine import SessionSummary
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS players (
     name        TEXT PRIMARY KEY,
-    created_at  TEXT NOT NULL
+    created_at  TEXT NOT NULL,
+    avatar      TEXT NOT NULL DEFAULT '',
+    group_name  TEXT NOT NULL DEFAULT '',
+    last_seen   TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -57,7 +67,18 @@ CREATE INDEX IF NOT EXISTS idx_answers_region ON answers(region_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_player ON sessions(player);
 """
 
+# Индексы, появившиеся в версии 1.8: ответы ищутся по сессии, история — по дате
+INDEXES_V3 = """
+CREATE INDEX IF NOT EXISTS idx_answers_session ON answers(session_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_played ON sessions(played_at);
+"""
+
+SCHEMA_VERSION = 3          # 1 — базовая схема, 2 — вид и сложность ответа (1.5), 3 — профиль игрока (1.8)
 MAX_NAME = 20
+MAX_GROUP = 20
+# Аватары профиля: только из этого списка (браузер не может прислать произвольный текст)
+AVATARS = ("🦅", "🐎", "🐫", "🐆", "🦊", "🐺", "🦉", "🐻", "🏔️", "🌷", "🌍", "🚀", "⭐", "📚", "🎯", "🧭")
+BACKUP_KEEP = 7             # сколько ежедневных копий базы хранить
 
 
 def _now() -> str:
@@ -73,16 +94,47 @@ class StatsStore:
         if str(path) != ":memory:":
             # папка данных может ещё не существовать (например, новая QAZAQGEO_HOME) — создаём её
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(path), check_same_thread=False)
+        self.path = None if str(path) == ":memory:" else Path(path)
+        # timeout: если файл занят другой программой (антивирус, вторая копия), ждём до 5 секунд
+        self.conn = sqlite3.connect(str(path), check_same_thread=False, timeout=5)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
-        self._migrate_v0()
-        self.conn.executescript(SCHEMA)
-        self._migrate_v15()
+        if self.path is not None:
+            # WAL — журнал записи: чтение не ждёт записи, а сбой питания не портит базу.
+            # На сетевых дисках WAL не работает — тогда SQLite просто оставит обычный журнал.
+            try:
+                self.conn.execute("PRAGMA journal_mode = WAL")
+                self.conn.execute("PRAGMA synchronous = NORMAL")
+            except sqlite3.DatabaseError:
+                pass
+        self.migrated_from = self.schema_version()
+        self.migrate()
         self.player = ""
 
-    def _migrate_v0(self):
-        """Базы из черновой версии хранили просмотры и достижения без игрока."""
+    # ---------- версия схемы и миграции ----------
+    def schema_version(self) -> int:
+        return self.conn.execute("PRAGMA user_version").fetchone()[0]
+
+    def _has_data(self) -> bool:
+        tables = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        return "players" in tables
+
+    def migrate(self):
+        """Доводит базу до SCHEMA_VERSION. Каждый шаг идёт в своей транзакции:
+        если шаг не удался, база остаётся в прежнем, рабочем состоянии."""
+        version = self.schema_version()
+        if version >= SCHEMA_VERSION:
+            return
+        if self.path is not None and self._has_data():
+            # старая база с данными учеников — сначала копия на всякий случай
+            self.backup(self.path.with_name(f"{self.path.stem}.before-v{SCHEMA_VERSION}{self.path.suffix}"))
+        steps = {1: self._migrate_v1, 2: self._migrate_v2, 3: self._migrate_v3}
+        for target in range(version + 1, SCHEMA_VERSION + 1):
+            steps[target]()
+            self.conn.execute(f"PRAGMA user_version = {target}")
+
+    def _migrate_v1(self):
+        """Базовая схема. Базы из черновой версии хранили просмотры и достижения без игрока."""
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(viewed_regions)")}
         if cols and "player" not in cols:
             with self.conn:
@@ -93,15 +145,89 @@ class StatsStore:
                 self.conn.execute("INSERT INTO achievements SELECT '', code, unlocked_at FROM achievements_old")
                 self.conn.execute("DROP TABLE viewed_regions_old")
                 self.conn.execute("DROP TABLE achievements_old")
+        else:
+            self.conn.executescript(SCHEMA)
 
-    def _migrate_v15(self):
+    def _migrate_v2(self):
         """С версии 1.5 для нейросети храним вид задания и сложность каждого ответа."""
-        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(answers)")}
+        self._add_columns("answers", {"kind": "TEXT", "difficulty": "INTEGER"})
+
+    def _migrate_v3(self):
+        """С версии 1.8 у игрока есть аватар, группа (класс) и время последнего входа."""
+        self._add_columns("players", {"avatar": "TEXT NOT NULL DEFAULT ''", "group_name": "TEXT NOT NULL DEFAULT ''",
+                                      "last_seen": "TEXT"})
         with self.conn:
-            if "kind" not in cols:
-                self.conn.execute("ALTER TABLE answers ADD COLUMN kind TEXT")
-            if "difficulty" not in cols:
-                self.conn.execute("ALTER TABLE answers ADD COLUMN difficulty INTEGER")
+            self.conn.executescript(INDEXES_V3)
+            # время последнего входа для старых игроков — по их последней игре
+            self.conn.execute("UPDATE players SET last_seen = (SELECT MAX(played_at) FROM sessions"
+                              " WHERE sessions.player = players.name) WHERE last_seen IS NULL")
+
+    def _add_columns(self, table: str, columns: dict):
+        cols = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+        with self.conn:
+            for name, decl in columns.items():
+                if name not in cols:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+
+    # ---------- надёжность: проверка и резервные копии ----------
+    def integrity(self) -> str:
+        """«ok», если файл базы цел (быстрая проверка SQLite)."""
+        try:
+            return self.conn.execute("PRAGMA quick_check").fetchone()[0]
+        except sqlite3.DatabaseError as e:
+            return str(e)
+
+    def backup(self, dest: Union[str, Path]) -> Path:
+        """Копия базы средствами SQLite: безопасна даже во время работы программы."""
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        target = sqlite3.connect(str(dest))
+        try:
+            with target:
+                self.conn.backup(target)
+        finally:
+            target.close()
+        return dest
+
+    def backup_dir(self) -> Optional[Path]:
+        return None if self.path is None else self.path.parent / "backups"
+
+    def backups(self) -> list[dict]:
+        folder = self.backup_dir()
+        if folder is None or not folder.is_dir():
+            return []
+        # ежедневные (stats-…) и сделанные вручную учителем (manual-…), новые — первыми
+        files = sorted(folder.glob("*.db"), key=lambda f: f.stat().st_mtime, reverse=True)
+        return [{"file": f.name, "size": f.stat().st_size} for f in files]
+
+    def auto_backup(self, keep: int = BACKUP_KEEP, today: Optional[str] = None) -> Optional[Path]:
+        """Одна копия в день (backups/stats-ГГГГ-ММ-ДД.db), хранятся последние keep копий.
+        Возвращает путь новой копии или None, если сегодняшняя уже есть (или база в памяти)."""
+        folder = self.backup_dir()
+        if folder is None:
+            return None
+        today = today or dt.date.today().isoformat()
+        dest = folder / f"stats-{today}.db"
+        if dest.exists():
+            return None
+        self.backup(dest)
+        for old in sorted(folder.glob("stats-*.db"), reverse=True)[keep:]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+        return dest
+
+    def db_info(self) -> dict:
+        """Сведения о базе для панели учителя."""
+        count = lambda table: self.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        size = 0
+        if self.path is not None:       # сам файл + журнал WAL (в нём последние, ещё не перенесённые записи)
+            for f in (self.path, self.path.with_name(self.path.name + "-wal")):
+                size += f.stat().st_size if f.exists() else 0
+        return {"schema": self.schema_version(), "integrity": self.integrity(), "size": size,
+                "players": count("players"), "sessions": count("sessions"), "answers": count("answers"),
+                "backups": self.backups()}
 
     def close(self):
         self.conn.close()
@@ -125,7 +251,7 @@ class StatsStore:
         if name.casefold() in existing:
             return existing[name.casefold()]
         with self.conn:
-            self.conn.execute("INSERT INTO players VALUES (?, ?)", (name, _now()))
+            self.conn.execute("INSERT INTO players(name, created_at, last_seen) VALUES (?, ?, ?)", (name, _now(), _now()))
         return name
 
     def players(self) -> list[str]:
@@ -135,17 +261,139 @@ class StatsStore:
         """remember=False — для устройств в локальной сети: их вход не должен
         менять игрока, который открывается по умолчанию на основном компьютере."""
         self.player = self.add_player(name)
+        self.touch()
         if remember:
             self.set_setting("last_player", self.player)
 
+    def touch(self):
+        """Запомнить время последнего входа текущего игрока."""
+        if self.player:
+            with self.conn:
+                self.conn.execute("UPDATE players SET last_seen = ? WHERE name = ?", (_now(), self.player))
+
     def delete_player(self, name: str):
         with self.conn:
-            ids = [r[0] for r in self.conn.execute("SELECT id FROM sessions WHERE player = ?", (name,))]
-            self.conn.executemany("DELETE FROM answers WHERE session_id = ?", [(i,) for i in ids])
-            self.conn.execute("DELETE FROM sessions WHERE player = ?", (name,))
-            self.conn.execute("DELETE FROM viewed_regions WHERE player = ?", (name,))
-            self.conn.execute("DELETE FROM achievements WHERE player = ?", (name,))
+            self._delete_stats(name)
             self.conn.execute("DELETE FROM players WHERE name = ?", (name,))
+
+    def _delete_stats(self, name: str):
+        # ответы удаляются вместе с сессиями (ON DELETE CASCADE); явный DELETE — для старых баз,
+        # где внешние ключи могли быть выключены
+        self.conn.execute("DELETE FROM answers WHERE session_id IN (SELECT id FROM sessions WHERE player = ?)", (name,))
+        self.conn.execute("DELETE FROM sessions WHERE player = ?", (name,))
+        self.conn.execute("DELETE FROM viewed_regions WHERE player = ?", (name,))
+        self.conn.execute("DELETE FROM achievements WHERE player = ?", (name,))
+
+    def rename_player(self, old: str, new: str) -> str:
+        """Переименовать игрока вместе со всей его историей. Возвращает новое имя."""
+        new = self.validate_name(new)
+        if old not in self.players():
+            raise ValueError("Игрок не найден")
+        if new == old:
+            return old
+        if new.casefold() != old.casefold() and new.casefold() in {p.casefold() for p in self.players()}:
+            raise ValueError("Игрок с таким именем уже есть")
+        with self.conn:
+            self.conn.execute("UPDATE players SET name = ? WHERE name = ?", (new, old))
+            for table in ("sessions", "viewed_regions", "achievements"):
+                self.conn.execute(f"UPDATE {table} SET player = ? WHERE player = ?", (new, old))
+        if self.get_setting("last_player") == old:
+            self.set_setting("last_player", new)
+        if self.player == old:
+            self.player = new
+        return new
+
+    # ---------- профиль игрока ----------
+    @staticmethod
+    def validate_group(group: str) -> str:
+        group = " ".join((group or "").split())
+        if len(group) > MAX_GROUP:
+            raise ValueError(f"Группа — не длиннее {MAX_GROUP} символов")
+        if any(ch in group for ch in "<>\"'\\/;"):
+            raise ValueError("Название группы содержит недопустимые символы")
+        return group
+
+    def update_profile(self, name: str, avatar: Optional[str] = None, group: Optional[str] = None):
+        if avatar is not None and avatar != "" and avatar not in AVATARS:
+            raise ValueError("Такого аватара нет")
+        if group is not None:
+            group = self.validate_group(group)
+        with self.conn:
+            if avatar is not None:
+                self.conn.execute("UPDATE players SET avatar = ? WHERE name = ?", (avatar, name))
+            if group is not None:
+                self.conn.execute("UPDATE players SET group_name = ? WHERE name = ?", (group, name))
+
+    def player_info(self, name: Optional[str] = None) -> Optional[dict]:
+        row = self.conn.execute("SELECT name, created_at, avatar, group_name, last_seen FROM players WHERE name = ?",
+                                (name if name is not None else self.player,)).fetchone()
+        if row is None:
+            return None
+        return {"player": row["name"], "created_at": row["created_at"], "avatar": row["avatar"],
+                "group": row["group_name"], "last_seen": row["last_seen"]}
+
+    def avatars(self) -> dict[str, str]:
+        """{имя: аватар} — для экрана входа и шапки."""
+        return {r[0]: r[1] for r in self.conn.execute("SELECT name, avatar FROM players")}
+
+    def groups(self) -> list[str]:
+        return [r[0] for r in self.conn.execute(
+            "SELECT DISTINCT group_name FROM players WHERE group_name != '' ORDER BY group_name COLLATE NOCASE")]
+
+    @contextmanager
+    def as_player(self, name: str):
+        """Временно читать статистику другого игрока (панель учителя). Вызывать под блокировкой сервиса."""
+        saved, self.player = self.player, name
+        try:
+            yield
+        finally:
+            self.player = saved
+
+    @staticmethod
+    def level(xp: int) -> dict:
+        """Уровень по сумме баллов: 1-й — с 0, 2-й — с 200, 3-й — с 800, n-й — с 200·(n−1)² баллов."""
+        xp = max(0, int(xp))
+        n = int(math.isqrt(xp // 200)) + 1
+        low, high = 200 * (n - 1) ** 2, 200 * n ** 2
+        return {"level": n, "xp": xp, "from": low, "to": high, "progress": round((xp - low) / (high - low), 3)}
+
+    def play_days(self) -> dict:
+        """Дни, когда игрок занимался: всего и текущая серия дней подряд (сегодня или вчера — серия жива)."""
+        days = [dt.date.fromisoformat(r[0]) for r in self.conn.execute(
+            "SELECT DISTINCT substr(played_at, 1, 10) FROM sessions WHERE player = ? ORDER BY 1 DESC",
+            (self.player,))]
+        streak = 0
+        if days and (dt.date.today() - days[0]).days <= 1:
+            streak = 1
+            for a, b in zip(days, days[1:]):
+                if (a - b).days != 1:
+                    break
+                streak += 1
+        return {"days": len(days), "streak": streak}
+
+    def favourite_mode(self) -> Optional[str]:
+        row = self.conn.execute("SELECT mode, COUNT(*) AS n FROM sessions WHERE player = ?"
+                                " GROUP BY mode ORDER BY n DESC, MAX(id) DESC LIMIT 1", (self.player,)).fetchone()
+        return row["mode"] if row else None
+
+    def class_overview(self) -> list[dict]:
+        """Все игроки одной таблицей — для панели учителя (один запрос, без цикла по игрокам)."""
+        rows = self.conn.execute(
+            "SELECT p.name, p.avatar, p.group_name, p.created_at, p.last_seen,"
+            " COUNT(s.id) AS games, COALESCE(SUM(s.score),0) AS xp, COALESCE(MAX(s.score),0) AS best_score,"
+            " COALESCE(SUM(s.correct),0) AS correct, COALESCE(SUM(s.total),0) AS total, MAX(s.played_at) AS last_played,"
+            " (SELECT COUNT(*) FROM achievements a WHERE a.player = p.name) AS achievements"
+            " FROM players p LEFT JOIN sessions s ON s.player = p.name"
+            " GROUP BY p.name ORDER BY p.name COLLATE NOCASE").fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["player"] = d.pop("name")
+            d["group"] = d.pop("group_name")
+            d["accuracy"] = round(d["correct"] / d["total"], 3) if d["total"] else None
+            d["level"] = self.level(d["xp"])["level"]
+            out.append(d)
+        return out
 
     # ---------- настройки ----------
     def get_setting(self, key: str, default=None):
@@ -193,17 +441,14 @@ class StatsStore:
     def reset(self):
         """Сбрасывает статистику текущего игрока (сам игрок остаётся)."""
         with self.conn:
-            ids = [r[0] for r in self.conn.execute("SELECT id FROM sessions WHERE player = ?", (self.player,))]
-            self.conn.executemany("DELETE FROM answers WHERE session_id = ?", [(i,) for i in ids])
-            self.conn.execute("DELETE FROM sessions WHERE player = ?", (self.player,))
-            self.conn.execute("DELETE FROM viewed_regions WHERE player = ?", (self.player,))
-            self.conn.execute("DELETE FROM achievements WHERE player = ?", (self.player,))
+            self._delete_stats(self.player)
 
     # ---------- чтение (текущий игрок) ----------
     def totals(self) -> dict:
         row = self.conn.execute(
             "SELECT COUNT(*) AS games, COALESCE(SUM(correct),0) AS correct, COALESCE(SUM(total),0) AS total,"
-            " COALESCE(MAX(score),0) AS best_score, COALESCE(MAX(best_streak),0) AS best_streak"
+            " COALESCE(MAX(score),0) AS best_score, COALESCE(MAX(best_streak),0) AS best_streak,"
+            " COALESCE(SUM(score),0) AS xp"
             " FROM sessions WHERE player = ?", (self.player,)).fetchone()
         d = dict(row)
         d["accuracy"] = d["correct"] / d["total"] if d["total"] else 0.0
