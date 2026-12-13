@@ -38,15 +38,15 @@ git push
 
 ### Что GitHub делает сам (вкладка Actions)
 
-- **tests** — при каждом `git push`: автотесты на Windows, macOS, Linux × Python 3.11, 3.12, 3.13;
+- **tests** — при каждом `git push`: автотесты на Windows и Linux × Python 3.11, 3.12, 3.13;
   проверка в Chromium, Firefox и Safari (WebKit) на компьютере, планшете и телефонах; проверка стиля кода;
   сборка Docker-образа, его запуск и проверка прав учителя. Зелёная галочка — всё в порядке.
 - **release** — когда вы ставите метку версии:
   ```
-  git tag v1.6
-  git push origin v1.6
+  git tag v1.8
+  git push origin v1.8
   ```
-  GitHub соберёт программу для Windows, macOS и Linux (Python не нужен), проверит, что она запускается,
+  GitHub соберёт программу для Windows и Linux (Python не нужен), проверит, что она запускается,
   и выложит архивы на страницу **Releases** — их можно скачать и показать на защите.
 
 ## 2. Режим сервера

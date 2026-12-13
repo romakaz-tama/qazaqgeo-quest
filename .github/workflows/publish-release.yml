@@ -1,0 +1,39 @@
+# Опубликовать страницу выпуска для уже существующей метки из архивов прошлой сборки.
+# Нужен, когда сборка по метке прошла, а публикация — нет (так было с v1.7: ждала macOS).
+# Запуск: вкладка Actions → publish-release → Run workflow (метка и номер запуска release).
+# Метку не создаёт и не двигает; программа не пересобирается — берутся готовые архивы.
+name: publish-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Существующая метка, например v1.7"
+        required: true
+      run_id:
+        description: "Номер запуска release, где собраны архивы"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Страница выпуска с архивами
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          ls -la out
+          gh release create "$TAG" out/*.zip --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "QazaqGeo Quest $TAG" \
+            --notes "Скачайте архив для своей ОС (Windows или Linux), распакуйте и запустите QazaqGeo. Python не нужен. На macOS запускайте run.command (нужен Python). История изменений — docs/CHANGELOG.md."

@@ -107,7 +107,7 @@ qazaqgeo/
 ├── run.command, run.sh     запуск на macOS и Linux
 ├── build_exe.bat, build.sh сборка программы без Python
 ├── .github/workflows/      tests: Windows, Linux × Python 3.11–3.13, браузеры, Docker;
-│                           release: сборка программ для 3 ОС по метке версии
+│                           release: сборка программ для Windows и Linux по метке версии
 ├── core/                   логика: модели, данные, генератор вопросов, игра, статистика,
 │                           достижения, фото, геометрия, подготовка SVG-карты, нейросеть (neural.py)
 ├── web/server.py           HTTP-сервер (http.server) и маршруты
