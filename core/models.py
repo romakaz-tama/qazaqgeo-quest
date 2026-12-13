@@ -162,18 +162,23 @@ class Place:
 
 @dataclass(frozen=True)
 class PhotoCredit:
-    """Сведения о фотографии с Wikimedia Commons (для указания авторства)."""
+    """Сведения о фотографии (для указания авторства).
+
+    Обычно фото лежит на Wikimedia Commons и скачивается программой. Если bundled=True,
+    файл data/photos/<file> уже входит в проект (фото с другого сайта, site — его название)."""
     place_id: str
     file: str
     width: int
     author: str
     license: str
     source: str
+    site: str = "Wikimedia Commons"
+    bundled: bool = False
 
     @property
     def caption(self) -> str:
         author = self.author or "автор не указан"
-        return f"Фото: {author} · {self.license} · Wikimedia Commons"
+        return f"Фото: {author} · {self.license} · {self.site}"
 
 
 @dataclass

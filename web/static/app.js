@@ -511,7 +511,7 @@ function photoBlock(p) {
     // Если фото не скачано и нет интернета — вместо картинки появится подсказка
     const fallback = `this.outerHTML='<div class=\\'photo-empty\\'>📷 ${t("photo.offline")}</div>'`;
     return `<img class="photo" src="${src}" alt="${esc(p.name)}" onerror="${fallback}">
-      ${c ? `<div class="credit">${t("photo.credit")}: ${esc(c.author || t("photo.no_author"))} · ${esc(c.license)} · <a href="${esc(c.source)}" target="_blank" rel="noopener">Wikimedia Commons</a></div>` : ""}`;
+      ${c ? `<div class="credit">${t("photo.credit")}: ${esc(c.author || t("photo.no_author"))} · ${esc(c.license)} · <a href="${esc(c.source)}" target="_blank" rel="noopener">${esc(c.site || "Wikimedia Commons")}</a></div>` : ""}`;
   }
   return `<div class="photo-empty">${p.credit ? "📷 " + t("photo.not_loaded") : t("photo.none")}</div>`;
 }
