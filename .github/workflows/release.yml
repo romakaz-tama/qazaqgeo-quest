@@ -1,6 +1,8 @@
-# Выпуск версии: git tag v1.6 && git push origin v1.6
-# GitHub сам соберёт программу для Windows, macOS и Linux (PyInstaller, Python не нужен)
+# Выпуск версии: git tag v1.8 && git push origin v1.8
+# GitHub сам соберёт программу для Windows и Linux (PyInstaller, Python не нужен)
 # и приложит архивы к странице Releases репозитория.
+# macOS убран 13.12.2026 по решению студента: раннер macOS не запускался, и из-за него
+# выпуск v1.7 не опубликовался (publish ждёт все сборки). На macOS программу запускают через run.command.
 name: release
 
 on:
@@ -19,8 +21,6 @@ jobs:
         include:
           - os: windows-latest
             name: windows
-          - os: macos-latest
-            name: macos
           - os: ubuntu-latest
             name: linux
     runs-on: ${{ matrix.os }}
@@ -37,7 +37,7 @@ jobs:
         run: |
           pip install pyinstaller
           call build_exe.bat
-      - name: Сборка (macOS, Linux)
+      - name: Сборка (Linux)
         if: runner.os != 'Windows'
         run: |
           python -m pip install pyinstaller
