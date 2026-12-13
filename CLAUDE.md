@@ -52,7 +52,7 @@
 ## Команды
 ```
 python main.py                          # запуск (Windows: run.bat; macOS: run.command; Linux: ./run.sh)
-python -m unittest discover tests -v    # 200 автотестов, должны проходить на Python 3.11–3.13
+python -m unittest discover tests -v    # 222 автотеста, должны проходить на Python 3.11–3.13
 python tests/e2e_browser.py             # все экраны в Chromium + скриншоты в docs/screenshots
 python tests/e2e_platforms.py           # компьютер, планшет, Android, iPhone, режим класса
 python tools/validate_data.py           # проверка JSON, координат по границам, фото

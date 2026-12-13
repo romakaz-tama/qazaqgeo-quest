@@ -11,6 +11,7 @@ from typing import Optional
 
 from . import config
 from .models import PhotoCredit, Place, Question, Region
+from .wikidata import drop_cut_sentence
 
 
 class DataError(Exception):
@@ -29,7 +30,7 @@ def _read_json(path: Path) -> dict:
 
 # Снимки из космоса и карты: на карточке они полезны, но по ним нельзя узнать место,
 # поэтому в заданиях «что на фото?» их не используем.
-NOT_A_VIEW = re.compile(r"Sentinel|Landsat|MODIS|ISS\d{3}|STS-?\d|(^|[_\W])map([_\W]|$)|карта|схема|location|\.svg$",
+NOT_A_VIEW = re.compile(r"Sentinel|Landsat|MODIS|NASA$|Earth Observatory|satellite|ISS\d{3}|STS-?\d|(^|[_\W])map([_\W]|$)|карта|схема|location|\.svg$",
                         re.IGNORECASE)
 
 
@@ -137,7 +138,7 @@ class DataRepository:
                 id=o["id"], name=o["name"], region_id=fix.get("region_id", o["region_id"]),
                 category=o["category"], quiz=bool(fix.get("quiz", True)),
                 kind=o.get("kind", ""), lat=float(o["lat"]), lon=float(o["lon"]),
-                description=o.get("description", ""), hint="", source="wikidata",
+                description=drop_cut_sentence(o.get("description", "")), hint="", source="wikidata",
                 group=o.get("group", "notable"), qid=o.get("qid", ""), wiki=o.get("wiki", ""),
                 name_kk=o.get("name_kk", ""), summary=o.get("summary", ""), facts=o.get("facts", {}),
             ))
