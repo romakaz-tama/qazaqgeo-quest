@@ -676,6 +676,20 @@
    "author": "Сергей Марцынюк",
    "license": "CC BY-SA 3.0",
    "source": "https://commons.wikimedia.org/wiki/File:Астана,_Мечеть_Хазрет_Султан_-_panoramio_(1).jpg"
+  },
+  "sygnak": {
+   "file": "Городище Сыгнак в плане с воздуха.jpg",
+   "width": 2829,
+   "author": "Coopypasted",
+   "license": "CC BY-SA 4.0",
+   "source": "https://commons.wikimedia.org/wiki/File:Городище_Сыгнак_в_плане_с_воздуха.jpg"
+  },
+  "irgiz_turgay": {
+   "file": "Lakes of the lower Turgay and Irgiz-23 59 Sentinel-2 L2A True color.jpg",
+   "width": 935,
+   "author": "European Space Agency (Copernicus Sentinel-2)",
+   "license": "Attribution",
+   "source": "https://commons.wikimedia.org/wiki/File:Lakes_of_the_lower_Turgay_and_Irgiz-23_59_Sentinel-2_L2A_True_color.jpg"
   }
  }
 }

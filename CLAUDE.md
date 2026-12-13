@@ -36,7 +36,7 @@
   загрузка фото и выгрузка всего класса — только с компьютера, где запущена программа.
 - Данные: `data/regions.json` (17 областей + 3 города, деление 2022 г.), `objects.json` (104 объекта;
   `also_in` — соседние регионы крупного объекта, тоже верный ответ),
-  `questions.json` (192 вопроса), `photos.json` (96 фото с Wikimedia Commons, автор и лицензия),
+  `questions.json` (192 вопроса), `photos.json` (98 фото с Wikimedia Commons, автор и лицензия),
   `kazakhstan_regions.geojson` (границы OpenStreetMap, ODbL).
 - Расширенная база `data/wikidata_places.json` (необязательная): 9 516 мест — достопримечательности и природа,
   города, районы, сёла; Wikidata (CC0) + первые предложения ру-Википедии (CC BY-SA) + 898 фото Commons.
