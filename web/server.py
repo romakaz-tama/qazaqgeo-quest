@@ -78,6 +78,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_csv(q.get("all", "1") == "1", q.get("p", ""))
             if path == "/api/admin/stats.db":
                 return self.send_db()
+            if path == "/api/qphoto":
+                return self.send_file(self.service.quiz_photo_path(q.get("t", "")), cache=True)
             return self.call(routes.get(path))
         if path == "/":
             path = "/index.html"
