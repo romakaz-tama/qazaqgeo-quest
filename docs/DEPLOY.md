@@ -76,6 +76,9 @@ python -c "import secrets; print(secrets.token_urlsafe(24))"
 
 ## 3. Вариант А: Render.com (облачный сайт по ссылке https)
 
+Сайт проекта уже работает: **https://qazaqgeo-quest.onrender.com** (бесплатный план, с 13.12.2026,
+UptimeRobot проверяет `/healthz` каждые 5 минут). Ниже — как он был создан.
+
 ### Первый запуск (один раз, ~10 минут)
 
 1. Зайдите на <https://render.com> → **Get Started** → **GitHub** (войти через аккаунт GitHub `romakaz-tama`).
