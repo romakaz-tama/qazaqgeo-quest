@@ -198,7 +198,7 @@ async function viewLogin() {
       `<button class="profile-btn" data-name="${esc(p)}">${avaHtml(p, state.boot.avatars?.[p])}${esc(p)}</button>`).join("")}</div>` : ""}
     <h3>${players.length ? t("login.or_new") : t("login.new")}</h3>
     <form class="row" id="newPlayer" autocomplete="off">
-      <input class="input grow" id="playerName" maxlength="40" placeholder="${t("login.name")}" aria-label="${t("login.name_aria")}">
+      <input class="input grow" id="playerName" maxlength="20" placeholder="${t("login.name")}" aria-label="${t("login.name_aria")}">
       <button class="btn primary" type="submit">${t("btn.start")}</button>
     </form>
     <div class="error-text" id="loginError"></div>
@@ -288,8 +288,8 @@ async function chooseGame(mode) {
   }
   if (mode === "duel") {
     body += `<form id="duelForm" class="grid-2" autocomplete="off" onsubmit="return false">
-      <label>${t("setup.player", { n: 1 })}<input class="input" id="p1" style="width:100%" maxlength="40" value="${esc(state.boot.player)}"></label>
-      <label>${t("setup.player", { n: 2 })}<input class="input" id="p2" style="width:100%" maxlength="40" placeholder="${t("setup.rival")}"></label></form>`;
+      <label>${t("setup.player", { n: 1 })}<input class="input" id="p1" style="width:100%" maxlength="20" value="${esc(state.boot.player)}"></label>
+      <label>${t("setup.player", { n: 2 })}<input class="input" id="p2" style="width:100%" maxlength="20" placeholder="${t("setup.rival")}"></label></form>`;
   }
   if (mode === "timed") {
     body += `<h3 class="setup-h">${t("setup.how_long")}</h3>${chips("sec", ch.timed_seconds, st.timed_seconds, fmtSeconds)}
@@ -729,7 +729,7 @@ function aiChip(ai) {
 
 // ---------- викторина ----------
 async function viewQuiz() {
-  if (!state.game) { location.hash = "#/menu"; return; }
+  if (!state.game) { location.replace(state.result ? "#/results" : "#/menu"); return; }
   await loadMap();     // нужна для заданий «Найди на карте» (они бывают и в «Работе над ошибками»)
   let answered = false, tick = null, finishing = false;
 
@@ -738,7 +738,8 @@ async function viewQuiz() {
     clearInterval(tick);
     try {
       state.result = await api("/api/game/finish", { game_id: state.game.game_id });
-      location.hash = "#/results";
+      state.game = null;          // кнопка «Назад» в браузере после итогов не должна открывать законченную игру
+      location.replace("#/results");
     } catch (e) { modal(t("err.title"), `<p>${esc(e.message)}</p>`); }
   };
   leaveHook = () => { clearInterval(tick); document.removeEventListener("keydown", onKey); };
@@ -922,9 +923,9 @@ async function viewResults() {
       ${duel ? `<div style="font-size:64px;text-align:center">${r.winner ? "🏆" : "🤝"}</div>` : ring(p.accuracy)}
       <div><div class="muted">${esc(r.mode_name)} · ${Math.round(r.duration)} ${t("unit.sec")}</div>
         ${duel ? `<h1>${r.winner ? t("res.winner", { name: esc(r.winner) }) : t("res.draw")}</h1>
-          <table class="table" style="max-width:520px"><tr><th>${t("col.player")}</th><th>${t("hud.points")}</th><th>${t("col.correct")}</th><th>${t("hud.streak")}</th></tr>
-          ${[...r.players].sort((a, b) => b.score - a.score).map(x => `<tr><td>${esc(x.name)}</td><td><b>${x.score}</b></td><td>${x.correct}/${x.answered}</td><td>${x.best_streak}</td></tr>`).join("")}</table>`
-        : `<div class="score-big">${p.score} <span style="font-size:20px">${t("res.points")}</span></div>
+          <div class="table-wrap"><table class="table" style="max-width:520px"><tr><th>${t("col.player")}</th><th>${t("hud.points")}</th><th>${t("col.correct")}</th><th>${t("hud.streak")}</th></tr>
+          ${[...r.players].sort((a, b) => b.score - a.score).map(x => `<tr><td>${esc(x.name)}</td><td><b>${x.score}</b></td><td>${x.correct}/${x.answered}</td><td>${x.best_streak}</td></tr>`).join("")}</table></div>`
+        : `<div class="score-big">${p.score} <span style="font-size:20px">${t("res.points", { n: p.score })}</span></div>
           <p style="margin-top:8px">${t("res.summary", { n: p.correct, total: p.answered, streak: p.best_streak })}</p>
           <p>${r.record ? `<span class="badge gold">🏆 ${t("res.record")}</span>` : `<span class="muted">${t("res.your_record", { n: Math.max(r.previous_best, p.score) })}</span>`}</p>
           <p><b>${verdict(p.accuracy)}</b></p>`}
@@ -937,7 +938,7 @@ async function viewResults() {
     ${r.achievements.length ? `<h2 style="margin-top:24px">${t("res.new_ach")}</h2><div class="ach-list">${r.achievements.map(a =>
       `<div class="ach"><span class="big">${a.icon}</span><div><b>${esc(a.title)}</b><small>${esc(a.description)}</small></div></div>`).join("")}</div>` : ""}
     <h2 style="margin-top:24px">${r.mistakes.length ? t("res.mistakes", { n: r.mistakes.length }) : t("res.no_mistakes") + " 🎉"}</h2>
-    ${r.mistakes.length ? `<div class="card" style="padding:6px 10px"><table class="table">
+    ${r.mistakes.length ? `<div class="card table-wrap" style="padding:6px 10px"><table class="table">
       <tr>${duel ? `<th>${t("col.player")}</th>` : ""}<th>${t("col.question")}</th><th>${t("col.given")}</th><th>${t("col.answer")}</th></tr>
       ${r.mistakes.map(m => `<tr>${duel ? `<td>${esc(m.player)}</td>` : ""}<td>${esc(m.question)}<div class="muted small">${esc(m.explanation)}</div></td>
         <td style="color:var(--bad)">${esc(m.given)}</td><td style="color:var(--ok)"><b>${esc(m.answer)}</b></td></tr>`).join("")}</table></div>` : ""}`;
@@ -1035,10 +1036,10 @@ async function viewStats(tab = "overview") {
       <div class="ach-list">${s.achievements.map(a => `<div class="ach ${a.unlocked ? "" : "locked"}"><span class="big">${a.unlocked ? a.icon : "🔒"}</span>
         <div><b>${esc(a.title)}</b><small>${esc(a.description)}</small>${a.unlocked ? `<small>${t("stats.unlocked", { date: esc(a.unlocked.slice(0, 10)) })}</small>` : ""}</div></div>`).join("")}</div>`,
     board: () => `<div class="row" style="margin-bottom:12px"><label>${t("col.mode")}: <select class="input" id="boardMode"><option value="">${t("stats.all_modes")}</option>
-        ${Object.entries(modes).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label></div><div class="card" id="board"></div>`,
+        ${Object.entries(modes).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label></div><div class="card table-wrap" id="board"></div>`,
     ai: () => aiTab(s.ai),
-    history: () => `<div class="card">${s.history.length ? `<table class="table"><tr><th>${t("col.date")}</th><th>${t("col.mode")}</th><th>${t("col.player")}</th><th>${t("hud.points")}</th><th>${t("col.correct")}</th></tr>
-      ${s.history.map(x => `<tr><td>${esc(x.played_at.replace("T", " "))}</td><td>${esc(x.mode_name)}</td><td>${esc(x.player)}</td><td><b>${x.score}</b></td><td>${x.correct}/${x.total}</td></tr>`).join("")}</table>`
+    history: () => `<div class="card table-wrap">${s.history.length ? `<table class="table"><tr><th>${t("col.date")}</th><th>${t("col.mode")}</th><th>${t("col.player")}</th><th>${t("hud.points")}</th><th>${t("col.correct")}</th></tr>
+      ${s.history.map(x => `<tr><td>${fmtDate(x.played_at)} ${esc(x.played_at.slice(11, 16))}</td><td>${esc(x.mode_name)}</td><td>${esc(x.player)}</td><td><b>${x.score}</b></td><td>${x.correct}/${x.total}</td></tr>`).join("")}</table>`
       : `<div class="empty">${t("stats.no_games")}</div>`}</div>`,
   };
   const loadBoard = async () => {
@@ -1257,8 +1258,8 @@ async function viewProfile() {
             <label class="ava-pick"><input type="radio" name="ava" value="" ${p.avatar ? "" : "checked"}><span>${esc(p.player[0].toUpperCase())}</span></label>
             ${p.avatars.map(a => `<label class="ava-pick"><input type="radio" name="ava" value="${esc(a)}" ${a === p.avatar ? "checked" : ""}><span>${esc(a)}</span></label>`).join("")}</div>
           <div class="grid-2 prof-fields">
-            <label class="lbl">${t("prof.name")}<input class="input" id="profName" maxlength="40" value="${esc(p.player)}"></label>
-            <label class="lbl">${t("prof.group")}<input class="input" id="profGroup" maxlength="40" value="${esc(p.group)}" placeholder="${t("prof.group_ph")}"></label>
+            <label class="lbl">${t("prof.name")}<input class="input" id="profName" maxlength="20" value="${esc(p.player)}"></label>
+            <label class="lbl">${t("prof.group")}<input class="input" id="profGroup" maxlength="20" value="${esc(p.group)}" placeholder="${t("prof.group_ph")}"></label>
           </div>
           <div class="error-text" id="profError"></div>
           <button class="btn primary" type="submit">${t("prof.save")}</button>
@@ -1357,7 +1358,7 @@ async function openStudent(name) {
     ${profileKpis(p)}
     <h3>${t("stats.by_topic")}</h3>${topicBars(p.topics)}
     ${p.weak_regions.length ? `<h3>${t("stats.weak")}</h3><p>${p.weak_regions.map(w => `${esc(w.name)} <span class="muted small">(${t("stats.errors", { p: pct(w.error_rate) })})</span>`).join(", ")}</p>` : ""}
-    ${p.history.length ? `<h3>${t("stats.history")}</h3><table class="table">${p.history.map(x => `<tr><td>${fmtDate(x.played_at)}</td><td>${esc(x.mode_name)}</td><td><b>${x.score}</b></td><td>${x.correct}/${x.total}</td></tr>`).join("")}</table>` : `<p class="muted">${t("stats.no_games")}</p>`}`;
+    ${p.history.length ? `<h3>${t("stats.history")}</h3><div class="table-wrap"><table class="table">${p.history.map(x => `<tr><td>${fmtDate(x.played_at)}</td><td>${esc(x.mode_name)}</td><td><b>${x.score}</b></td><td>${x.correct}/${x.total}</td></tr>`).join("")}</table></div>` : `<p class="muted">${t("stats.no_games")}</p>`}`;
   const act = await modal(t("adm.student"), body, [
     { text: t("adm.set_group"), value: "group" }, { text: t("adm.rename"), value: "rename" },
     { text: t("btn.reset"), danger: true, value: "reset" }, { text: t("btn.delete"), danger: true, value: "delete" },
@@ -1371,7 +1372,7 @@ async function openStudent(name) {
   if (act === "group" || act === "rename") {
     const cur = act === "group" ? p.group : p.player;
     const v = await modal(act === "group" ? t("adm.set_group") : t("adm.rename"),
-      `<input class="input" id="admValue" maxlength="40" style="width:100%" value="${esc(cur)}" aria-label="${act === "group" ? t("prof.group") : t("prof.name")}">`,
+      `<input class="input" id="admValue" maxlength="20" style="width:100%" value="${esc(cur)}" aria-label="${act === "group" ? t("prof.group") : t("prof.name")}">`,
       [{ text: t("btn.cancel"), value: false }, { text: t("prof.save"), primary: true, value: true }]);
     const input = document.getElementById("admValue");
     if (v) run(act, input.value);

@@ -286,7 +286,12 @@ class WebTests(unittest.TestCase):
         self.assertLess(len(usable), st["total"], "снимки из космоса в задания не попадают")
         self.assertEqual(len(photo_q), 2 * len(usable), "по каждому подходящему фото — два задания")
         q = self.service._question_dict(photo_q[0])
-        self.assertTrue(q["image"].startswith("/images/"))
+        # ссылка на фото в викторине не содержит id места (иначе «/images/tengiz.jpg» подсказывает ответ)
+        self.assertTrue(q["image"].startswith("/api/qphoto?t="))
+        self.assertNotIn(photo_q[0].object_id, q["image"])
+        status, headers, body = self.get(q["image"], raw=True)
+        self.assertEqual((status, headers["Content-Type"], body), (200, "image/jpeg", JPEG))
+        self.assertEqual(self.status("/api/qphoto?t=nope"), 404)
         self.assertIn("Wikimedia Commons", q["credit"])
 
     def test_viewed_and_explorer(self):

@@ -236,7 +236,72 @@ def clean_extract(text: str, limit: int = 600) -> str:
     if len(text) > limit:
         cut = text[:limit]
         text = cut[:cut.rfind(". ") + 1] if ". " in cut else cut.rstrip() + "…"
-    return text
+    return drop_cut_sentence(text)
+
+
+# Википедия отдаёт «первые 3 предложения» и иногда режет текст на сокращении:
+# «…построена в 1893 году (ул.», «…называлась Яна Мечеть (каз.». Такой обрывок убираем.
+_CUT_ABBR = re.compile(r"(?:^|[\s(])(?:каз|рус|англ|досл|быв|устар|рук|упр|ул|пл|им|ат|р|пос|просп|букв|лат|"
+                       r"каракалп|монг|тюрк|др|см|ок|обл|род|ср|т|д|с|кв|окр|бывш|дореф|пер|кит|уйг|узб|тадж|кирг|туркм|ног|баш)\.$", re.IGNORECASE)
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+(?=[«\"(]?[A-ZА-ЯЁӘҒҚҢӨҰҮҺІ0-9])")
+
+
+def _broken_tail(sentence: str) -> bool:
+    s = sentence.rstrip()
+    if (s.count("(") > s.count(")") or s.count("«") > s.count("»")) and not s.endswith((".", ")", "»", "!", "?")):
+        return True
+    if _CUT_ABBR.search(s):
+        return True
+    # «в г.» — город, а не год: «Открыт в 1940 г.» оставляем
+    return bool(re.search(r"(?:^|\s)гг?\.$", s)) and not re.search(r"\d(?:[–—-]\d+)?\s*гг?\.$", s)
+
+
+def _sentences(text: str) -> list[str]:
+    """Разбить текст на предложения. Точка после инициала («Х. М.») или сокращения («им.») — не конец."""
+    parts, start = [], 0
+    for m in _SENTENCE_END.finditer(text):
+        before = text[start:m.start()]
+        word = re.search(r"(\S+)$", before)
+        token = word.group(1) if word else ""
+        if re.fullmatch(r"[(«]?\w\.", token) or _CUT_ABBR.search(" " + token):
+            continue
+        parts.append(before)
+        start = m.end()
+    parts.append(text[start:])
+    return parts
+
+
+def drop_cut_sentence(text: str) -> str:
+    """Убрать в конце текста предложение, оборванное на сокращении. Если обрывок — весь текст,
+    оставляем как есть."""
+    text = (text or "").strip()
+    if not text or not _broken_tail(text):
+        return text
+    parts = _sentences(text)
+    while len(parts) > 1 and _broken_tail(parts[-1]):
+        parts.pop()
+    result = " ".join(parts)
+    if _broken_tail(result):
+        # обрыв внутри скобок: «Собор … «Казанская» (каз.» → «Собор … «Казанская».»
+        # короче 25 знаков («Урал.») — пусто: тогда в карточке будет краткое описание из Wikidata
+        cut = _cut_open_bracket(result)
+        result = cut if len(cut) >= 25 else ""
+    return result
+
+
+def _cut_open_bracket(text: str) -> str:
+    """Отрезать текст от последней незакрытой скобки «(» или кавычки «»."""
+    depth, pos = {"(": 0, "«": 0}, {"(": [], "«": []}
+    pairs = {")": "(", "»": "«"}
+    for i, ch in enumerate(text):
+        if ch in depth:
+            pos[ch].append(i)
+        elif ch in pairs and pos[pairs[ch]]:
+            pos[pairs[ch]].pop()
+    opened = pos["("] + pos["«"]
+    if not opened:
+        return re.sub(r"\s*\S+$", "", text).rstrip(" ,;:—") + "…"   # «…в 40 км от г.» → «…в 40 км от…»
+    return text[:min(opened)].rstrip(" ,;:—") + "."
 
 
 def _norm_name(name: str) -> str:

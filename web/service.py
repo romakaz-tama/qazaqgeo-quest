@@ -46,6 +46,7 @@ class Service:
         self.images_dir = images_dir
         self.generator = QuestionGenerator(repo)
         self._id_salt = secrets.token_hex(8)      # для непрозрачных id вопросов (см. _question_dict)
+        self._quiz_photos: dict[str, str] = {}    # ссылка на фото в викторине → id места
         self.games: dict[str, dict] = {}
         self.lock = threading.RLock()          # сервер может обрабатывать запросы параллельно
         self.downloader_factory = downloader_factory
@@ -114,6 +115,19 @@ class Service:
     def photo_url(self, place_id: str) -> Optional[str]:
         path = self.repo.photo_for(place_id)
         return f"/images/{path.name}" if path else None
+
+    def quiz_photo_url(self, place_id: str) -> Optional[str]:
+        if self.repo.photo_for(place_id) is None:
+            return None
+        token = hashlib.sha256((self._id_salt + "photo:" + place_id).encode()).hexdigest()[:16]
+        with self.lock:
+            self._quiz_photos[token] = place_id
+        return f"/api/qphoto?t={token}"
+
+    def quiz_photo_path(self, token: str):
+        """Файл фото по ссылке из вопроса викторины (или None)."""
+        place_id = self._quiz_photos.get(str(token))
+        return self.repo.photo_for(place_id) if place_id else None
 
     def bootstrap(self) -> dict:
         hide = self.server and not self.client_local
@@ -401,7 +415,9 @@ class Service:
         if q.kind != KIND_MAP:
             d["options"] = q.options          # правильный ответ клиенту не передаётся
         if q.image_path and q.object_id:
-            d["image"] = self.photo_url(q.object_id)
+            # Имя файла фото — это id места («/images/tengiz.jpg» подсказывает ответ),
+            # поэтому в викторине фото отдаётся по непрозрачной ссылке
+            d["image"] = self.quiz_photo_url(q.object_id)
             credit = self.repo.credit_for(q.object_id)
             if credit:
                 d["credit"] = credit.caption
