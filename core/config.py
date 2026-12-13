@@ -55,7 +55,12 @@ def is_writable(folder: Path) -> bool:
 
 def choose_user_dir(program_dir: Path, env=os.environ, platform: str = sys.platform, home: Path = None) -> Path:
     if env.get("QAZAQGEO_HOME"):
-        return Path(env["QAZAQGEO_HOME"]).expanduser()
+        wanted = Path(env["QAZAQGEO_HOME"]).expanduser()
+        if is_writable(wanted):
+            return wanted
+        # Например, диск хостинга подключён с правами только для root: не падаем, а работаем
+        # во временной папке и громко пишем об этом в журнал (main.py) и в /healthz
+        return Path(tempfile.gettempdir()) / "qazaqgeo"
     if is_writable(program_dir):
         return program_dir
     return user_data_dir(platform, env, home)
@@ -70,6 +75,9 @@ else:
     BUNDLE_DIR = Path(__file__).resolve().parent.parent
     PROGRAM_DIR = BUNDLE_DIR
 USER_DIR = choose_user_dir(PROGRAM_DIR)
+# True — QAZAQGEO_HOME задана, но писать туда нельзя: данные пропадут при перезапуске
+STORAGE_FALLBACK = bool(os.environ.get("QAZAQGEO_HOME")) and \
+    USER_DIR != Path(os.environ["QAZAQGEO_HOME"]).expanduser()
 BASE_DIR = BUNDLE_DIR
 
 DATA_DIR = BUNDLE_DIR / "data"

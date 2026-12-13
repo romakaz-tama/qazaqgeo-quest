@@ -105,6 +105,17 @@ def main(argv=None):
         print("Ключ учителя задан." if admin_key else
               "ВНИМАНИЕ: переменная QAZAQGEO_ADMIN_KEY не задана — настройки и загрузка фото недоступны никому.")
         print(f"Данные и статистика: {config.USER_DIR}", flush=True)
+        if config.STORAGE_FALLBACK:
+            print(f"ВНИМАНИЕ: в папку {os.environ.get('QAZAQGEO_HOME')} нельзя записывать — статистика "
+                  f"временно хранится в {config.USER_DIR} и пропадёт при перезапуске. См. docs/DEPLOY.md.",
+                  flush=True)
+        auto = os.environ.get("QAZAQGEO_AUTO_PHOTOS", "1").strip().lower()
+        if auto not in ("0", "no", "false", "off"):
+            # На хостинге диск бывает временным (Render Free): после каждого перезапуска папка images/
+            # пустая. Докачиваем недостающие фото с Wikimedia Commons в фоне — сайт работает сразу.
+            status = service.download_photos(extended=auto == "all")
+            if status["running"] and status["todo"]:
+                print(f"Скачиваю недостающие фото в фоне: {status['todo']}", flush=True)
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

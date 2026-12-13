@@ -112,6 +112,17 @@ class ServerModeTests(unittest.TestCase):
         _, headers, _ = request(self.base + "/")
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(headers["X-Frame-Options"], "SAMEORIGIN")
+        self.assertNotIn("Strict-Transport-Security", headers)          # по http — без HSTS
+
+    def test_hsts_behind_https_proxy(self):
+        """Render и nginx открывают сайт по https и сообщают об этом заголовком X-Forwarded-Proto."""
+        req = urllib.request.Request(self.base + "/", headers={"X-Forwarded-Proto": "https"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            self.assertIn("max-age=", r.headers["Strict-Transport-Security"])
+
+    def test_health_reports_storage(self):
+        _, _, body = request(self.base + "/healthz")
+        self.assertIn(j(body)["storage"], ("ok", "temporary"))
 
     def test_pwa_files_are_served(self):
         for path, ctype in (("/manifest.webmanifest", "application/manifest+json"), ("/sw.js", "javascript"),
@@ -119,6 +130,26 @@ class ServerModeTests(unittest.TestCase):
             status, headers, _ = request(self.base + path)
             self.assertEqual(status, 200, path)
             self.assertIn(ctype, headers["Content-Type"], path)
+
+
+class AutoPhotosTests(unittest.TestCase):
+    def test_server_downloads_missing_photos_without_teacher_key(self):
+        """На хостинге с временным диском папка images/ после перезапуска пустая —
+        main.py --server сам докачивает фото (download_photos не требует ключа учителя)."""
+        from core.photos import PhotoDownloader
+        tmp = Path(tempfile.mkdtemp())
+        factory = lambda credits, folder: PhotoDownloader(credits, folder, fetch=lambda url: b"\xff\xd8\xff")
+        s = Service(DataRepository(config.DATA_DIR, tmp).load(), StatsStore(":memory:"), tmp,
+                    downloader_factory=factory)
+        s.server = s.lan = True
+        s.begin_request("", True, "")                     # ученик без ключа
+        with self.assertRaises(ApiError):
+            s.start_photo_download()                      # вручную — только учитель
+        s.download_photos()
+        deadline = time.time() + 20
+        while s.photo_job["running"] and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(s.photos_status()["have"], len(s.repo.photos))
 
 
 class ServerLimitsTests(unittest.TestCase):
@@ -165,7 +196,8 @@ class LaunchTests(unittest.TestCase):
     def test_main_server_uses_port_env_and_stops_on_sigterm(self):
         """Так программу запускают Docker и Render: python main.py --server, порт в PORT, остановка — SIGTERM."""
         home = str(Path(tempfile.mkdtemp()) / "новая папка" / "данные")   # ещё не существует
-        env = dict(os.environ, PORT="0", QAZAQGEO_HOME=home, QAZAQGEO_ADMIN_KEY="k", PYTHONUNBUFFERED="1")
+        env = dict(os.environ, PORT="0", QAZAQGEO_HOME=home, QAZAQGEO_ADMIN_KEY="k", PYTHONUNBUFFERED="1",
+                   QAZAQGEO_AUTO_PHOTOS="0")      # в тестах не ходим в интернет за фото
         proc = subprocess.Popen([sys.executable, str(ROOT / "main.py"), "--server", "--host", "127.0.0.1"],
                                 cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, encoding="utf-8")
