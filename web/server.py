@@ -135,6 +135,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Referrer-Policy", "same-origin")
+        headers = getattr(self, "headers", None)     # при испорченном запросе заголовков может не быть
+        if self.service.server and headers is not None and \
+                headers.get("X-Forwarded-Proto", "").lower() == "https":
+            # Сайт открыт по https через прокси хостинга (Render, nginx): браузер запомнит,
+            # что этот адрес открывается только по https
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         super().end_headers()
 
     def player_header(self) -> str:

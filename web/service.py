@@ -519,7 +519,9 @@ class Service:
 
     def health(self) -> dict:
         return {"ok": True, "app": config.APP_NAME, "version": config.APP_VERSION,
-                "players": len(self.stats.players()), "games": len(self.games)}
+                "players": len(self.stats.players()), "games": len(self.games),
+                # "temporary" — папка из QAZAQGEO_HOME недоступна для записи, данные во временной папке
+                "storage": "temporary" if config.STORAGE_FALLBACK else "ok"}
 
     # ---------- нейросеть ----------
     def ai_hint(self, player: str, q: Question) -> dict:
@@ -770,6 +772,11 @@ class Service:
     def start_photo_download(self, extended: bool = False) -> dict:
         """extended=True — ещё и фото расширенной базы мест (около тысячи, ~100 МБ)."""
         self.require_host()
+        return self.download_photos(extended)
+
+    def download_photos(self, extended: bool = False) -> dict:
+        """Скачать недостающие фото в фоне. Без проверки прав: так программа сама
+        докачивает фото при запуске на сервере (main.py --server), где диск может быть временным."""
         with self.lock:
             if self.photo_job["running"]:
                 return self.photos_status()

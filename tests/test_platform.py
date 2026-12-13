@@ -45,6 +45,10 @@ class UserDirTests(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         # переменная окружения важнее всего
         self.assertEqual(config.choose_user_dir(tmp, {"QAZAQGEO_HOME": str(tmp / "x")}), tmp / "x")
+        # в QAZAQGEO_HOME писать нельзя (диск хостинга только для root) — временная папка, а не падение
+        with mock.patch.object(config, "is_writable", return_value=False):
+            self.assertEqual(config.choose_user_dir(tmp, {"QAZAQGEO_HOME": "/data"}),
+                             Path(tempfile.gettempdir()) / "qazaqgeo")
         # папка программы доступна для записи — данные рядом с программой
         self.assertEqual(config.choose_user_dir(tmp, {}), tmp)
         # только чтение (Program Files, /opt, приложение macOS) — папка пользователя ОС
