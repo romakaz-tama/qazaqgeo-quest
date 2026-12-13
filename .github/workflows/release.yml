@@ -24,6 +24,7 @@ jobs:
           - os: ubuntu-latest
             name: linux
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -66,7 +67,10 @@ jobs:
 
   publish:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Публикуем, даже если одна из сборок не прошла: 9.12.2026 раннер macOS у GitHub
+    # так и не запустился, и из-за этого v1.7 не попала в Releases.
+    # Архивы для Windows и Linux обязательны, macOS — по возможности.
+    if: always() && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -78,5 +82,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/*.zip --title "QazaqGeo Quest $GITHUB_REF_NAME" \
-            --notes "Скачайте архив для своей ОС, распакуйте и запустите QazaqGeo. Python не нужен. История изменений — docs/CHANGELOG.md."
+          ls -la out || true
+          for os in windows linux; do
+            test -f "out/QazaqGeo-$os.zip" || { echo "Нет архива для $os, выпуск не публикуем"; exit 1; }
+          done
+          notes="Скачайте архив для своей ОС, распакуйте и запустите QazaqGeo. Python не нужен. История изменений — docs/CHANGELOG.md."
+          if [ ! -f out/QazaqGeo-macos.zip ]; then
+            notes="$notes Архива для macOS в этом выпуске нет: сборка на macOS не прошла. На Mac программу можно запустить из исходников (run.command)."
+          fi
+          gh release create "$GITHUB_REF_NAME" out/*.zip --title "QazaqGeo Quest $GITHUB_REF_NAME" --notes "$notes"
