@@ -89,6 +89,8 @@ REGIONS_FILE = DATA_DIR / "regions.json"
 OBJECTS_FILE = DATA_DIR / "objects.json"
 QUESTIONS_FILE = DATA_DIR / "questions.json"
 PHOTOS_FILE = DATA_DIR / "photos.json"
+# Фото не с Wikimedia Commons (например, с Google Maps) лежат прямо в проекте и копируются в images/
+BUNDLED_PHOTOS_DIR = DATA_DIR / "photos"
 # Настоящие границы областей (OpenStreetMap, деление 2022 года)
 GEOJSON_FILE = DATA_DIR / "kazakhstan_regions.geojson"
 

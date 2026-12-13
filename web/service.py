@@ -20,7 +20,7 @@ from core.data_repository import DataRepository
 from core.map_svg import build_map, project_places
 from core.models import CATEGORY_NAMES, KIND_MAP, Question
 from core.neural import MIN_TRAINED, KnowledgeModel
-from core.photos import PhotoDownloader, download_url
+from core.photos import PhotoDownloader, download_url, install_bundled
 from core.geo import Projector
 from core.journey import build_route, journey_questions, route_json, route_length_km
 from core.map_svg import VIEW_H, VIEW_W
@@ -50,6 +50,8 @@ class Service:
         self.lock = threading.RLock()          # сервер может обрабатывать запросы параллельно
         self.downloader_factory = downloader_factory
         self.photo_job = {"running": False, "done": 0, "total": 0, "current": "", "report": None}
+        if install_bundled(repo.photos, images_dir):     # фото из data/photos/ — сразу, без «Загрузить фото»
+            repo.refresh_images()
         self._map = build_map(repo)
         # Режим класса (--lan): к программе подключаются телефоны и другие компьютеры
         self.lan = False
@@ -182,14 +184,14 @@ class Service:
             d.update(description=p.description, lat=p.lat, lon=p.lon, unesco=p.unesco,
                      region_name=region.name, photo=self.photo_url(p.id),
                      # Пока фото не скачано, браузер может показать его прямо с Commons (если есть интернет)
-                     photo_remote=None if credit is None else download_url(credit),
+                     photo_remote=None if credit is None or credit.bundled else download_url(credit),
                      credit=None if credit is None else {"author": credit.author, "license": credit.license,
-                                                         "source": credit.source})
+                                                         "source": credit.source, "site": credit.site})
         return d
 
     def credits(self) -> list:
         return sorted(({"name": self.repo.place(pid).name, "author": c.author, "license": c.license,
-                        "source": c.source} for pid, c in self.repo.photos.items()), key=lambda d: d["name"])
+                        "source": c.source, "site": c.site} for pid, c in self.repo.photos.items()), key=lambda d: d["name"])
 
     SEARCH_LIMIT = 300
 

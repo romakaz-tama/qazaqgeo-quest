@@ -690,6 +690,60 @@
    "author": "European Space Agency (Copernicus Sentinel-2)",
    "license": "Attribution",
    "source": "https://commons.wikimedia.org/wiki/File:Lakes_of_the_lower_Turgay_and_Irgiz-23_59_Sentinel-2_L2A_True_color.jpg"
+  },
+  "koblandy": {
+   "file": "koblandy.jpg",
+   "width": 536,
+   "author": "Мейрамбек Амангелдіұлы",
+   "license": "© автор",
+   "source": "https://www.google.com/maps/place/Мавзолей+Кобланды+батыра/@50.848719,54.8378507,17z",
+   "site": "Google Maps",
+   "bundled": true
+  },
+  "tengiz": {
+   "file": "tengiz.jpg",
+   "width": 600,
+   "author": "Айболат Омаров",
+   "license": "© автор",
+   "source": "https://www.google.com/maps/place/Тенгиз/@46.1484308,53.3912354,17z",
+   "site": "Google Maps",
+   "bundled": true
+  },
+  "karachaganak": {
+   "file": "karachaganak.jpg",
+   "width": 600,
+   "author": "yuriy gordok",
+   "license": "© автор",
+   "source": "https://www.google.com/maps/place/Карачаганакский+перерабатывающий+комплекс/@51.3558558,53.2062903,17z",
+   "site": "Google Maps",
+   "bundled": true
+  },
+  "arkalyk_museum": {
+   "file": "arkalyk_museum.jpg",
+   "width": 480,
+   "author": "Askar kelbatyrov",
+   "license": "© автор",
+   "source": "https://www.google.com/maps/place/Аркалыкский+краеведческий+музей/@50.250841,66.9065827,17z",
+   "site": "Google Maps",
+   "bundled": true
+  },
+  "galam_ait": {
+   "file": "galam_ait.jpg",
+   "width": 600,
+   "author": "Gerhard Hellinger",
+   "license": "© автор",
+   "source": "https://www.google.com/maps/place/Ghalam+LLP/@51.0764797,71.3836734,17z",
+   "site": "Google Maps",
+   "bundled": true
+  },
+  "zhanazhol": {
+   "file": "zhanazhol.jpg",
+   "width": 600,
+   "author": "Erken Bekeev",
+   "license": "© автор",
+   "source": "https://www.google.com/maps/place/Жанажольский+газоперерабатывающий+комплекс/@48.3927688,57.4296379,17z",
+   "site": "Google Maps",
+   "bundled": true
   }
  }
 }

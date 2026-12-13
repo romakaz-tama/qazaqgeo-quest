@@ -30,6 +30,31 @@ def download_url(credit: PhotoCredit, width: int = config.PHOTO_WIDTH) -> str:
     return url
 
 
+def bundled_path(credit: PhotoCredit) -> Path:
+    """Файл фото, которое входит в проект (data/photos/), а не скачивается с Commons."""
+    return config.BUNDLED_PHOTOS_DIR / Path(credit.file).name
+
+
+def install_bundled(credits: dict, images_dir: Path) -> list:
+    """Копирует фото из data/photos/ в images/, если их там ещё нет. Без интернета и за доли
+    секунды, поэтому вызывается при каждом запуске. Возвращает id скопированных мест."""
+    images_dir = Path(images_dir)
+    copied = []
+    for c in credits.values():
+        src = bundled_path(c) if c.bundled else None
+        if src is None or not src.is_file():
+            continue
+        if any((images_dir / f"{c.place_id}{e}").exists() for e in config.PHOTO_EXTENSIONS):
+            continue
+        try:
+            images_dir.mkdir(parents=True, exist_ok=True)
+            target_path(images_dir, c).write_bytes(src.read_bytes())
+            copied.append(c.place_id)
+        except OSError:          # папка только для чтения — фото просто не покажется
+            pass
+    return copied
+
+
 def target_path(images_dir: Path, credit: PhotoCredit) -> Path:
     ext = Path(credit.file).suffix.lower()
     if ext == ".jpeg":
@@ -86,7 +111,8 @@ class PhotoDownloader:
             if progress:
                 progress(i, len(todo), credit.place_id)
             try:
-                data = self.fetch(download_url(credit))
+                data = (bundled_path(credit).read_bytes() if credit.bundled   # уже в проекте
+                        else self.fetch(download_url(credit)))
                 if not data.startswith(IMAGE_SIGNATURES):
                     raise ValueError("ответ не похож на изображение")
                 path = target_path(self.images_dir, credit)

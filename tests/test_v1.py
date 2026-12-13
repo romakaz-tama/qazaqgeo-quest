@@ -13,7 +13,7 @@ from core import config
 from core.data_repository import DataRepository
 from core.geo import Projector, label_point, load_geojson_regions, point_in_polygon
 from core.models import PhotoCredit, Question
-from core.photos import PhotoDownloader, download_url, target_path
+from core.photos import PhotoDownloader, bundled_path, download_url, install_bundled, target_path
 from core.question_generator import MODE_DUEL, MODE_MIXED, MODE_PHOTO, QuestionGenerator
 from core.quiz_engine import QuizSession
 from core.stats_store import StatsStore
@@ -163,6 +163,22 @@ class PhotoTests(unittest.TestCase):
         self.assertTrue((folder / "b.jpg").exists())
         self.assertFalse(any(p.suffix == ".part" for p in folder.iterdir()))
 
+    def test_bundled_photos_copied_without_internet(self):
+        """Фото из data/photos/ (не с Commons) копируются в images/ без интернета, подпись — с названием сайта."""
+        repo = DataRepository().load()
+        bundled = {pid: c for pid, c in repo.photos.items() if c.bundled}
+        self.assertGreaterEqual(len(bundled), 6)
+        folder = Path(tempfile.mkdtemp())
+        self.assertEqual(sorted(install_bundled(repo.photos, folder)), sorted(bundled))
+        self.assertEqual(install_bundled(repo.photos, folder), [])          # второй раз — ничего не копирует
+        self.assertTrue((folder / "koblandy.jpg").read_bytes().startswith(b"\xff\xd8\xff"))
+        self.assertIn("Google Maps", bundled["koblandy"].caption)
+
+        def fetch(url):
+            raise AssertionError("фото из проекта не должно скачиваться: " + url)
+        report = PhotoDownloader(bundled, Path(tempfile.mkdtemp()), fetch=fetch).run()
+        self.assertEqual(sorted(report.downloaded), sorted(bundled))
+
     def test_photos_enable_photo_questions(self):
         folder = Path(tempfile.mkdtemp())
         repo = DataRepository(config.DATA_DIR, folder).load()
@@ -181,7 +197,11 @@ class PhotoTests(unittest.TestCase):
         for pid, c in repo.photos.items():
             self.assertIsNotNone(repo.place(pid))
             self.assertTrue(c.license, pid)
-            self.assertTrue(c.source.startswith("https://commons.wikimedia.org/wiki/File:"), pid)
+            if c.bundled:       # фото не с Commons входит в проект: файл должен лежать в data/photos/
+                self.assertTrue(bundled_path(c).is_file(), pid)
+                self.assertTrue(c.author and c.site and c.source.startswith("https://"), pid)
+            else:
+                self.assertTrue(c.source.startswith("https://commons.wikimedia.org/wiki/File:"), pid)
 
 
 class MapTests(unittest.TestCase):

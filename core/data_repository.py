@@ -118,7 +118,8 @@ class DataRepository:
             self.photos[pid] = PhotoCredit(
                 place_id=pid, file=ph["file"], width=int(ph.get("width", 0)),
                 author=ph.get("author", ""), license=ph.get("license", ""),
-                source=ph.get("source", ""))
+                source=ph.get("source", ""), site=ph.get("site", "Wikimedia Commons"),
+                bundled=bool(ph.get("bundled", False)))
 
     def _load_extra(self):
         path = self.data_dir / "wikidata_places.json"
